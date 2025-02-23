@@ -1,7 +1,7 @@
 \ gpio-simple.fs
 
-\ \ #include lib_registers.txt
-\ \ #include lib_systick.txt
+#require lib_registers.fs
+#require ../f401cc/cycles.fs
 
 : setbit 1 swap lshift ;  \ Calculates the value for bit 0 (LSB) to bit 31 (MSB)
 
@@ -52,24 +52,40 @@
 ;
 
 \ define builtin pins
-PORTC 13 pin led1
-PORTA 0 pin switch1
+PORTB 0 pin led1
+PORTE 1 pin led2
+PORTB 14 pin led3
+PORTC 13 pin switch1
+
+: green-led led1 ;
+: yellow-led led2 ;
+: red-led led3 ;
+
+: bsp-init
+	led1 output
+	led2 output
+	led3 output
+	switch1 2dup input pd
+;
+
+\ one cycle is 2.5ns 400 cycles is 1us
+: ms ( msdelay -- ) 1000 * 400 * delay-cycles ;
+: us ( usdelay -- ) 400 * delay-cycles ;
 
 0 variable cnt
 : gpio-test
-	init-delay
-	led1 output
-
-	switch1 2dup input pu
-
+	init-cycles
+	bsp-init
 	begin
 		$01 cnt bit@ led1 set
+		$02 cnt bit@ led2 set
+		$04 cnt bit@ led3 set
 
 		200 ms
 
 		1 cnt +!
 
-		switch1 set? not if 0 cnt ! then
+		switch1 set? if exit then
 
 		key?
 	until

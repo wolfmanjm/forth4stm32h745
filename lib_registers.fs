@@ -4,7 +4,7 @@
 \		based on work by Ralph Sahli, 2017
 \		
 
-400000000 variable hclk	\ system clock: 400MHz
+400000000 constant hclk	\ system clock: 400MHz
 
 : registers ( -- )
 	0 ;				\ offset start
@@ -30,6 +30,8 @@
 
 $E000E100 constant NVIC
 $58000400 constant SYSCFG
+$58024400 constant RCC ( Reset and clock control )
+
 
 $58000000 constant EXTI
 	registers
@@ -99,17 +101,17 @@ $40005800 constant I2C2 ( I2C )
 $40005C00 constant I2C3 ( I2C )
 $58001C00 constant I2C4 ( I2C )
 	registers
-		reg _iCR1 ( read-write )  \ Access: No wait states, except if a write  access occurs while a write access to this register is  ongoing. In this case, wait states are inserted in the  second write access until the previous one is completed.  The latency of the second write access can be up to 2 x  PCLK1 + 6 x I2CCLK.
-		reg _iCR2 ( read-write )  \ Access: No wait states, except if a write  access occurs while a write access to this register is  ongoing. In this case, wait states are inserted in the  second write access until the previous one is completed.  The latency of the second write access can be up to 2 x  PCLK1 + 6 x I2CCLK.
-		reg _iOAR1 ( read-write )  \ Access: No wait states, except if a write  access occurs while a write access to this register is  ongoing. In this case, wait states are inserted in the  second write access until the previous one is completed.  The latency of the second write access can be up to 2 x  PCLK1 + 6 x I2CCLK.
-		reg _iOAR2 ( read-write )  \ Access: No wait states, except if a write  access occurs while a write access to this register is  ongoing. In this case, wait states are inserted in the  second write access until the previous one is completed.  The latency of the second write access can be up to 2 x  PCLK1 + 6 x I2CCLK.
-		reg _iTIMINGR ( read-write )  \ Access: No wait states
-		reg _iTIMEOUTR ( read-write )  \ Access: No wait states, except if a write  access occurs while a write access to this register is  ongoing. In this case, wait states are inserted in the  second write access until the previous one is completed.  The latency of the second write access can be up to 2 x  PCLK1 + 6 x I2CCLK.
-		reg _iISR (  )  \ Access: No wait states
-		reg _iICR ( write-only )  \ Access: No wait states
-		reg _iPECR ( read-only )  \ Access: No wait states
-		reg _iRXDR ( read-only )  \ Access: No wait states
-		reg _iTXDR ( read-write )  \ Access: No wait states
+		reg _iCR1 ( read-write )
+		reg _iCR2 ( read-write )
+		reg _iOAR1 ( read-write )
+		reg _iOAR2 ( read-write )
+		reg _iTIMINGR ( read-write )
+		reg _iTIMEOUTR ( read-write )
+		reg _iISR (  )
+		reg _iICR ( write-only )
+		reg _iPECR ( read-only )
+		reg _iRXDR ( read-only )
+		reg _iTXDR ( read-write )
 	end-registers
 
 	
@@ -268,12 +270,12 @@ $40001400 constant TIM7 ( Basic timers )
 	-rot 8 * lshift				\ byte offset, register value
 	swap bis! ;
 	
-\ set external interrupt configuration, port 0..7 (A..H), pin 0..15  
-: SYSCFG_SetEXTI ( port pin -- )
-	0 bit RCC _rAPB2ENR bis!	\ enable syscfg clock
-	4 /mod cells SYSCFG + 8 +	\ register offset
-	-rot 4 * lshift				\ 4-bit offset, register value
-	swap bis! ;
+\ \ set external interrupt configuration, port 0..7 (A..H), pin 0..15
+\ : SYSCFG_SetEXTI ( port pin -- )
+\ 	0 bit RCC _rAPB2ENR bis!	\ enable syscfg clock
+\ 	4 /mod cells SYSCFG + 8 +	\ register offset
+\ 	-rot 4 * lshift				\ 4-bit offset, register value
+\ 	swap bis! ;
 
 \ calculate baudrate
 : baud ( n -- reg-val )
