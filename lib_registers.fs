@@ -80,7 +80,7 @@ $58001400 constant SPI6 ( Serial peripheral interface )
 		reg _sTXCRC ( read-write )  \ Transmitter CRC Register
 		reg _sRXCRC ( read-write )  \ Receiver CRC Register
 		reg _sUDRDR ( read-write )  \ Underrun Data Register
-		reg _sCGFR ( read-write )  	\ configuration register
+		reg _sI2SCFGR ( read-write )  	\ configuration register
 	end-registers
 
 

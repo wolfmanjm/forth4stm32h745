@@ -8,26 +8,18 @@ RCC $50 + constant RCC_D2CCIP1R
 
 \ helpers
 
-\ clears then sets a range of bits in addr,
-\ it clears the mask<<pos bits then sets the value<<pos bits
-: bitcs! ( value mask pos addr -- )
-    >r tuck         \ -- value pos mask pos
-    lshift r@ bic!  \ clear mask first
-    lshift r> bis!  \ set the value bits
-;
-
 \ cpol cpha
 $00 constant SPI_MODE0
 $01 constant SPI_MODE1
 $10 constant SPI_MODE2
 $11 constant SPI_MODE3
 
+\ clears then sets a range of bits in addr,
+\ it clears the mask<<pos bits then sets the value<<pos bits
 : spi-modify-reg ( value mask pos reg -- )
     >r tuck         \ -- value pos mask pos
     lshift r@ bic!  \ clear mask first
     lshift r> bis!  \ set the value bits
-;
-
 ;
 
 : spi-setup-clk-source
@@ -40,12 +32,6 @@ $11 constant SPI_MODE3
     12 bit RCC_APB2ENR bis!   		\ Set SPI1EN clock enable bit
     \ Enable GPIOB clock - Enabled in boot
     \ 2 RCC _rAHB1ENR bis!
-;
-
-: spi-mode ( mode -- )
-    \ Set Clock Polarity (CPOL) and Clock Phase (CPHA)
-    %11 and
-    %11 24 SPI1 _sCFG2 bitcs!
 ;
 
 : spi-init
@@ -95,22 +81,33 @@ $11 constant SPI_MODE3
     1 SPI1 _sCR1 bis!
 ;
 
-
 \ find the closest baud rate that is slower or equal to the requested one
 \ using 64MHz as input clk
 : spi-baud ( baud -- )
+	false spi-enable
     8 0 do
-        64000000 @ 1 i 1+ lshift / over
+        64000000 1 i 1+ lshift dup . / dup . over
         u<= if
-            i %111 28 SPI1 _sCFG1 bitcs!
-            unloop drop exit
+        	i .
+            i %111 28 SPI1 _sCFG1 spi-modify-reg
+			true spi-enable
+            unloop drop
+            exit
         then
     loop
-    \ use slowest
-    %111 %111 28 SPI1 _sCFG1 bitcs!
     drop
+    \ use slowest
+    %111 %111 28 SPI1 _sCFG1 spi-modify-reg
+	true spi-enable
 ;
 
+: spi-mode ( mode -- )
+	false spi-enable
+    \ Set Clock Polarity (CPOL) and Clock Phase (CPHA)
+    %11 and
+    %11 24 SPI1 _sCFG2 spi-modify-reg
+	true spi-enable
+;
 
 : spi-busy? ( -- flg )
     $08 SPI1 _sSR bit@   \ check Busy/EOT
@@ -124,20 +121,20 @@ $11 constant SPI_MODE3
     %1 SPI1 _sCR1 rot if bis! else bic! then
 ;
 
-0 variable _spi-errflag
+0 variable _spi_errflg
 : spi-close-transfer ( -- errflg )
 	$18 SPI1 _sIFCR bis!  	\ clear EOT and TXTFC
 
 	\ check for errors, and clear them if set
 	false spi-enable
-	0 _spi-errflag !
+	0 _spi_errflg !
 	SPI1 _sSR @ 	\ get status register
-	$0020 over bit@ if $0020 dup _spi-errflg bis! SPI1 _sIFCR bis! then  \ SPI_FLAG_UDR
-	$0040 over bit@ if $0040 dup _spi-errflg bis! SPI1 _sIFCR bis! then  \ SPI_FLAG_OVR
-	$0200 over bit@ if $0200 dup _spi-errflg bis! SPI1 _sIFCR bis! then  \ SPI_FLAG_MODF
+	$0020 over bit@ if $0020 dup _spi_errflg bis! SPI1 _sIFCR bis! then  \ SPI_FLAG_UDR
+	$0040 over bit@ if $0040 dup _spi_errflg bis! SPI1 _sIFCR bis! then  \ SPI_FLAG_OVR
+	$0200 over bit@ if $0200 dup _spi_errflg bis! SPI1 _sIFCR bis! then  \ SPI_FLAG_MODF
 	drop
 	true spi-enable
-	_spi-errflg @
+	_spi_errflg @
 ;
 
 
@@ -158,29 +155,39 @@ $11 constant SPI_MODE3
     _spi! _spi@
 ;
 
-: spi-write1 ( data -- )
+: spi-set-transfer-size ( n -- )
 	false spi-enable
-	1 $FFFF 0 SPI1 _sCR2 spi-modify-reg \ set transfer size to 1
+	$FFFF 0 SPI1 _sCR2 spi-modify-reg
 	true spi-enable
+;
+
+: spi-write1 ( data -- )
+	1 spi-set-transfer-size \ set transfer size to 1
 	$00000200 SPI1 _sCR1 bis!  			\ set CSTART
     _spi!@ drop
 ;
 
 : spi-read1 ( -- data )
-	false spi-enable
-	1 $FFFF 0 SPI1 _sCR2 spi-modify-reg \ set transfer size to 1
-	true spi-enable
+	1 spi-set-transfer-size \ set transfer size to 1
 	$00000200 SPI1 _sCR1 bis!  			\ set CSTART
     0 _spi!@
 ;
 
 \ stack based i/o
-: >spi ( d1 d2 d3 ... dn n -- )
-    0 do spi-write1 loop
+: >spi ( d1 d2 d3 ... dn n -- errflg )
+	dup spi-set-transfer-size \ set transfer size to n
+	$00000200 SPI1 _sCR1 bis!  \ set CSTART
+    0 do _spi!@ drop loop
+    spi-waitbusy
+    spi-close-transfer
 ;
 
-: spi> ( n .. d1 d2 d3 ... dn )
-    0 do spi-read1 loop
+: spi> ( n -- d1 d2 d3 ... dn errflg )
+	dup spi-set-transfer-size \ set transfer size to n
+	$00000200 SPI1 _sCR1 bis!  \ set CSTART
+    0 do 0 _spi!@ loop
+    spi-waitbusy
+    spi-close-transfer
 ;
 
 \ TODO buffer based i/o
