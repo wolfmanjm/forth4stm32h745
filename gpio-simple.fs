@@ -1,7 +1,7 @@
 \ gpio-simple.fs
 
 #require lib_registers.fs
-#require ../f401cc/cycles.fs
+\ #require ../f401cc/cycles.fs
 
 : setbit 1 swap lshift ;  \ Calculates the value for bit 0 (LSB) to bit 31 (MSB)
 

@@ -32,18 +32,6 @@ $E000E100 constant NVIC
 $58000400 constant SYSCFG
 $58024400 constant RCC ( Reset and clock control )
 
-
-$58000000 constant EXTI
-	registers
-		reg _eIMR
-		reg _eEMR
-		reg _eRTSR
-		reg _eFTSR
-		reg _eSWIER
-		reg _ePR
-	end-registers
-	
-
 $58020000 constant PORTA
 $58020400 constant PORTB
 $58020800 constant PORTC

@@ -1,6 +1,6 @@
-8000000 constant HSI_VALUE
-8000000 constant CSI_VALUE
-8000000 constant HSE_VALUE
+64000000 constant HSI_VALUE  \ 64MHz
+4000000 constant CSI_VALUE   \ 4MHz
+8000000 constant HSE_VALUE   \ 8Mhz xtal
 
 7 3 lshift constant RCC_CFGR_SWS
 
