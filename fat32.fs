@@ -1,0 +1,145 @@
+#require sd.fs
+
+$b constant _SectSiz
+$d constant _ClustSiz
+$e constant _ResSecs
+$10 constant _FatCnt
+$24 constant _FATSz32
+
+0 variable fat32-SectSiz
+0 variable fat32-ClustSiz
+0 variable fat32-ResSecs
+0 variable fat32-FatCnt
+0 variable fat32-FATSz32
+0 variable fat32-DirBase
+0 variable fat32-bsect
+
+\ : fat32-ld-dword ( addr -- dword ) dup 3 + c@ 24 lshift over 2 + c@ 16 lshift or over 1+ c@ 8 lshift or swap c@ or ;
+: fat32-partition-sector ( -- flg )
+	0 sd-read drop
+    sd-buf 446 + 4 + c@ if
+    	sd-buf 446 + 8 + @ dup fat32-bsect !
+    	sd-read drop
+    	sd-buf 510 + h@ $AA55 <> if ." not a fat sector" drop 0 exit then
+    	sd-buf 82 + @ $FFFFFF and $544146 <> if ." Not FAT32" drop 0 exit then
+    	1
+    else
+    	." not a partition "
+    	0
+    then
+;
+
+: fat32-init
+	fat32-partition-sector 0= if ." not FAT32 cannot init" exit then
+	fat32-bsect @ sd-read drop
+	sd-buf
+	dup _SectSiz + h@ fat32-SectSiz !
+	dup _ClustSiz + c@ fat32-ClustSiz !
+	dup _ResSecs + h@ fat32-ResSecs !
+	dup _FatCnt + c@ fat32-FatCnt !
+	dup _FATSz32 + @ fat32-FATSz32 !
+	dup 32 + @ 512 * 1024 / 1024 / cr ." Disk Size " . ." MB" cr
+	drop
+
+	cr ." fat init!" cr
+	fat32-SectSiz @ 512 <> if ." sector size is not 512" then
+;
+
+: fat32-fat-begin fat32-ResSecs @ fat32-bsect @ + ;
+: fat32-cluster_begin fat32-fat-begin fat32-FatCnt @ fat32-FATSz32 @ * + ;
+: fat32-rootdir ( -- sector ) fat32-cluster_begin ;
+: fat32-cluster>sector ( cluster# -- sector ) 2 - fat32-ClustSiz @ * fat32-cluster_begin + ;
+
+\ get the fat from the fat table for the given cluster#
+: fat32-getfat ( cluster# - fat )
+	>r r@ 4 * 512 / fat32-fat-begin +		\ which sector the fat will be in
+	sd-read drop
+	\ now the offset word within the sector
+	r> 4 * 512 mod
+	sd-buf + @
+;
+
+$00 constant DIR_Name
+$0B constant DIR_Attr
+$14 constant DIR_FstClusHi
+$1A constant DIR_FstClusLo
+$1C constant DIR_FileSize
+
+: .dir ( diradr -- )
+	dup c@ 0= if drop exit then
+	dup DIR_Attr + c@ $0F = if drop exit then
+	dup DIR_Name + cr 11 type
+	dup DIR_FstClusHi + h@ 16 lshift over DIR_FstClusLo + h@ or space ." clust:" .
+	dup DIR_FileSize + @ space ." Size:" .
+	DIR_Attr + c@ space ." Attr: " hex.
+;
+
+: .dirn ( idx diradr -- )
+	dup c@ 0= if drop exit then
+	dup DIR_Attr + c@ $0F = if drop exit then
+	swap cr .
+	dup DIR_Name + 11 type
+	dup DIR_FstClusHi + h@ 16 lshift over DIR_FstClusLo + h@ or space ." clust:" .
+	dup DIR_FileSize + @ space ." Size:" .
+	DIR_Attr + c@ space ." Attr: " hex.
+;
+
+\ Calculate the address of the next entry n DIR_Name in the buffer, presumes the directory sector has been read
+: dirnameadr ( n -- adr ) 32 * sd-buf + ;
+: dirs.
+	fat32-ClustSiz @ 0 do
+		fat32-rootdir i + sd-read drop
+		16 0 do
+			i dirnameadr dup c@ 0= if drop unloop unloop exit then
+			i swap .dirn
+		loop
+	loop
+;
+
+\ get the number of bytes and the data cluster for the given directory entry index
+: fat32-getdatacluster ( dirn -- nbytes cluster )
+	dirnameadr
+	dup DIR_FileSize + @
+	over DIR_FstClusHi + h@ 16 lshift
+	rot DIR_FstClusLo + h@ or
+;
+
+\ cat a file which is at index dirn of the currently loaded directory sector
+: fat32-catn ( dirn -- )
+	fat32-getdatacluster dup 		\ -- filesize cluster# cluster#
+	fat32-cluster>sector 			\ -- filesize cluster# sector#
+	begin
+		fat32-ClustSiz @ 0 do
+			dup i + sd-read drop
+			rot 512 - dup 			\ how many bytes left
+			0 >= if 512 else dup negate then
+			sd-buf swap type
+			dup 0 <= if 2drop drop unloop exit then
+			-rot
+		loop
+		drop							\ -- filesize cluster#
+		over 0 > if  					\ -- filesize cluster#
+			\ follow to next cluster
+			fat32-getfat dup $0FFFFFF8 u>= if 2drop exit then
+			dup fat32-cluster>sector  	\ -- filesize cluster# sector#
+		else
+			2drop exit
+		then
+	again
+;
+
+: test-dir
+	fat32-rootdir sd-read drop
+	dirs.
+;
+
+: test-fat
+	sd-init
+	sd-config
+
+	fat32-init
+	fat32-rootdir sd-read drop
+	." root directory loaded"
+
+	\ dirs.
+;

@@ -1,7 +1,7 @@
 \ gpio-simple.fs
 
 #require lib_registers.fs
-\ #require ../f401cc/cycles.fs
+#require cycles.fs
 
 : setbit 1 swap lshift ;  \ Calculates the value for bit 0 (LSB) to bit 31 (MSB)
 
@@ -67,10 +67,6 @@ PORTC 13 pin switch1
 	led3 output
 	switch1 2dup input pd
 ;
-
-\ one cycle is 2.5ns 400 cycles is 1us
-: ms ( msdelay -- ) 1000 * 400 * delay-cycles ;
-: us ( usdelay -- ) 400 * delay-cycles ;
 
 0 variable cnt
 : gpio-test
