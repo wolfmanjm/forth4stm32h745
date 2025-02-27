@@ -208,6 +208,56 @@ $40001400 constant TIM7 ( Basic timers )
 		reg _btARR ( read-write )  \ auto-reload register
 	end-registers
 
+$40022000 constant ADC1 ( Analog to Digital Converter )
+$40022100 constant ADC2 ( Analog to Digital Converter )
+$58026000 constant ADC3 ( Analog to Digital Converter )
+	registers
+	    reg _aISR 	  \ ADC interrupt and status  register
+	    reg _aIER 	  \ ADC interrupt enable register
+	    reg _aCR 	  \ ADC control register
+	    reg _aCFGR 	  \ ADC configuration register 1
+	    reg _aCFGR2 	  \ ADC configuration register 2
+	    reg _aSMPR1 	  \ ADC sampling time register 1
+	    reg _aSMPR2 	  \ ADC sampling time register 2
+	    drop $20
+	    reg _aLTR1 	  \ ADC analog watchdog 1 threshold  register
+	    reg _aLHTR1 	  \ ADC analog watchdog 2 threshold  register
+	    drop $30
+	    reg _aSQR1 	  \ ADC group regular sequencer ranks register  1
+	    reg _aSQR2 	  \ ADC group regular sequencer ranks register  2
+	    reg _aSQR3 	  \ ADC group regular sequencer ranks register  3
+	    reg _aSQR4 	  \ ADC group regular sequencer ranks register  4
+	    reg _aDR 	  \ ADC group regular conversion data  register
+	    drop $4c
+	    reg _aJSQR 	  \ ADC group injected sequencer  register
+	    drop $60
+	    reg _aOFR1 	  \ ADC offset number 1 register
+	    reg _aOFR2 	  \ ADC offset number 2 register
+	    reg _aOFR3 	  \ ADC offset number 3 register
+	    reg _aOFR4 	  \ ADC offset number 4 register
+	    drop $80
+	    reg _aJDR1 	  \ ADC group injected sequencer rank 1  register
+	    reg _aJDR2 	  \ ADC group injected sequencer rank 2  register
+	    reg _aJDR3 	  \ ADC group injected sequencer rank 3  register
+	    reg _aJDR4 	  \ ADC group injected sequencer rank 4  register
+	    drop $a0
+	    reg _aAWD2CR 	  \ ADC analog watchdog 2 configuration  register
+	    reg _aAWD3CR 	  \ ADC analog watchdog 3 configuration  register
+	    drop $c0
+	    reg _aDIFSEL 	  \ ADC channel differential or single-ended  mode selection register
+	    reg _aCALFACT 	  \ ADC calibration factors  register
+	    drop $1c
+	    reg _aPCSEL 	  \ ADC pre channel selection  register
+	    drop $b0
+	    reg _aLTR2 	  \ ADC watchdog lower threshold register  2
+	    reg _aHTR2 	  \ ADC watchdog higher threshold register  2
+	    reg _aLTR3 	  \ ADC watchdog lower threshold register  3
+	    reg _aHTR3 	  \ ADC watchdog higher threshold register  3
+	    drop $c8
+	    reg _aCALFACT2 	  \ ADC Calibration Factor register  2
+	end-registers
+
+
 \ Port Mode Register - 00=Input  01=Output  10=Alternate  11=Analog
 %00 constant MODE_Input  
 %01 constant MODE_Output  

@@ -1,4 +1,5 @@
 #require sd.fs
+#require fat-directory-string.fs
 
 $b constant _SectSiz
 $d constant _ClustSiz
@@ -126,6 +127,36 @@ $1C constant DIR_FileSize
 			2drop exit
 		then
 	again
+;
+
+\ : pr. ( identifier -- identifier print stack ) . .s ;
+\ finds the filename in the root directory returns the index if found otherwise -1
+: fat32-find-fileentry ( addr u -- idx )
+	drop \ don't need the u as it is always 11
+	fat32-ClustSiz @ 0 do
+		fat32-rootdir i + sd-read drop
+		16 0 do
+			i dirnameadr dup c@ 0= if 2drop unloop unloop -1 exit then
+			over 11 rot 11 compare if i unloop unloop -rot 2drop exit then
+		loop
+	loop
+	2drop
+	-1
+;
+
+12 buffer: filename
+11 buffer: fatfilename
+: prompt-file
+	." enter filename > " filename 12 accept dup if filename swap fatfilename fat-filename else fatfilename c! then
+;
+
+: cat
+	prompt-file
+	fatfilename c@ 0= if exit then
+	." getting file: " fatfilename 11 type
+	fat32-rootdir sd-read drop
+	fatfilename 11 fat32-find-fileentry dup 0< if ." file not found" drop exit then
+	fat32-catn
 ;
 
 : test-dir
