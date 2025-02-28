@@ -15,14 +15,14 @@ $24 constant _FATSz32
 0 variable fat32-DirBase
 0 variable fat32-bsect
 
-\ : fat32-ld-dword ( addr -- dword ) dup 3 + c@ 24 lshift over 2 + c@ 16 lshift or over 1+ c@ 8 lshift or swap c@ or ;
 : fat32-partition-sector ( -- flg )
 	0 sd-read drop
     sd-buf 446 + 4 + c@ if
     	sd-buf 446 + 8 + @ dup fat32-bsect !
     	sd-read drop
-    	sd-buf 510 + h@ $AA55 <> if ." not a fat sector" drop 0 exit then
-    	sd-buf 82 + @ $FFFFFF and $544146 <> if ." Not FAT32" drop 0 exit then
+    	sd-buf 510 + h@ $AA55 <> if ." not a fat sector " 0 exit then
+    	sd-buf 54 + @ $FFFFFF and $544146 = if ." FAT16 not supported " 0 exit then
+    	sd-buf 82 + @ $FFFFFF and $544146 <> if ." Not FAT32 " 0 exit then
     	1
     else
     	." not a partition "
@@ -30,8 +30,10 @@ $24 constant _FATSz32
     then
 ;
 
-: fat32-init
-	fat32-partition-sector 0= if ." not FAT32 cannot init" exit then
+256 buffer: fat32_lfn
+: fat32-init ( -- errflg )
+	fat32_lfn 256 0 fill
+	fat32-partition-sector 0= if ." not FAT32 cannot init" true exit then
 	fat32-bsect @ sd-read drop
 	sd-buf
 	dup _SectSiz + h@ fat32-SectSiz !
@@ -43,7 +45,8 @@ $24 constant _FATSz32
 	drop
 
 	cr ." fat init!" cr
-	fat32-SectSiz @ 512 <> if ." sector size is not 512" then
+	fat32-SectSiz @ 512 <> if ." sector size is not 512 true exit" then
+	false
 ;
 
 : fat32-fat-begin fat32-ResSecs @ fat32-bsect @ + ;
@@ -66,23 +69,48 @@ $14 constant DIR_FstClusHi
 $1A constant DIR_FstClusLo
 $1C constant DIR_FileSize
 
-: .dir ( diradr -- )
+\ print out a zero terminated string of characters
+: type-zt ( addr -- )
+	256 0 do
+		dup i + c@ dup 0= if drop leave then
+		emit
+	loop
+	drop
+;
+
+: lsbget c@  ;
+
+\ accumulate the long file name for the next actual directory entry
+13 buffer: fat32_lfn_part
+: fat32-handle-lfn ( diradr -- )
+	dup DIR_Attr + c@ $0F <> if exit then
+	dup c@ $3F and 1- swap 	\ sequence number needed later
+
+	\ first 5 16 bit characters 1:10
+	dup  1 + 10 0 do dup i + lsbget fat32_lfn_part i 2 / +  0 + c! 2 +loop
+	drop
+
+	\ next 6 16 bit characters 14:26
+	dup 14 + 12 0 do dup i + lsbget fat32_lfn_part i 2 / +  5 + c! 2 +loop
+	drop
+
+	\ next 2 16 bit characters 28:32
+	dup 28 +  4 0 do dup i + lsbget fat32_lfn_part i 2 / + 11 + c! 2 +loop
+	drop
+	drop
+	\ copies into correct part of lfn
+	13 * fat32_lfn + fat32_lfn_part swap 13 cmove
+;
+
+: dir. ( diradr -- )
 	dup c@ 0= if drop exit then
-	dup DIR_Attr + c@ $0F = if drop exit then
+	dup c@ $E5 = if drop exit then
+	dup DIR_Attr + c@ $0F = if fat32-handle-lfn exit then \ LFN entry
 	dup DIR_Name + cr 11 type
 	dup DIR_FstClusHi + h@ 16 lshift over DIR_FstClusLo + h@ or space ." clust:" .
 	dup DIR_FileSize + @ space ." Size:" .
 	DIR_Attr + c@ space ." Attr: " hex.
-;
-
-: .dirn ( idx diradr -- )
-	dup c@ 0= if 2drop exit then
-	dup DIR_Attr + c@ $0F = if 2drop exit then
-	swap cr .
-	dup DIR_Name + 11 type
-	dup DIR_FstClusHi + h@ 16 lshift over DIR_FstClusLo + h@ or space ." clust:" .
-	dup DIR_FileSize + @ space ." Size:" .
-	DIR_Attr + c@ space ." Attr: " hex.
+	fat32_lfn @ if ." LFN: " fat32_lfn type-zt fat32_lfn 256 0 fill then
 ;
 
 \ Calculate the address of the next entry n DIR_Name in the buffer, presumes the directory sector has been read
@@ -92,7 +120,7 @@ $1C constant DIR_FileSize
 		fat32-rootdir i + sd-read drop
 		16 0 do
 			i dirnameadr dup c@ 0= if drop unloop unloop exit then
-			i swap .dirn
+			swap dir.
 		loop
 	loop
 ;
@@ -168,7 +196,7 @@ $1C constant DIR_FileSize
 	sd-init
 	sd-config
 
-	fat32-init
+	fat32-init if exit then
 	fat32-rootdir sd-read drop
 	." root directory loaded"
 

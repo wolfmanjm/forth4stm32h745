@@ -3,8 +3,6 @@
 \ #require dump.txt
 \ #require cycles.fs
 
-\ https://chatgpt.com/share/67be1b89-9fb4-8013-bf8a-6698badca003
-
 \ SD_CS	-   PA4
 \ SD_CLK - 	PA5
 \ SD_DO -	PA6
@@ -26,7 +24,7 @@ PORTA 4 pin SD_CS
 : SD> ( -- c ) spi-read1 if ." sd> failed" then ;
 
 512 16 + buffer: sdbuf
-\ get a 16 byte aligned buffer
+\ get a 16 byte aligned buffer, only needed for dumps to be nice
 sdbuf 16 + $0F not and constant sd-buf
 
 $40 constant CMD0      \ GO_IDLE_STATE
@@ -163,6 +161,7 @@ $FF constant DUMMY_BYTE
 	cr ." SD config ok"
 ;
 
+\ tests below
 : sd-buf. 0= if sd-buf 511 cr dump else cr ." Error" then ;
 : test-sd2 sd-read sd-buf. ;
 
