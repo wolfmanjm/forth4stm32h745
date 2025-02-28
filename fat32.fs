@@ -76,8 +76,8 @@ $1C constant DIR_FileSize
 ;
 
 : .dirn ( idx diradr -- )
-	dup c@ 0= if drop exit then
-	dup DIR_Attr + c@ $0F = if drop exit then
+	dup c@ 0= if 2drop exit then
+	dup DIR_Attr + c@ $0F = if 2drop exit then
 	swap cr .
 	dup DIR_Name + 11 type
 	dup DIR_FstClusHi + h@ 16 lshift over DIR_FstClusLo + h@ or space ." clust:" .
@@ -129,7 +129,7 @@ $1C constant DIR_FileSize
 	again
 ;
 
-\ : pr. ( identifier -- identifier print stack ) . .s ;
+\ : pr. ( identifier -- ) . .s ;
 \ finds the filename in the root directory returns the index if found otherwise -1
 : fat32-find-fileentry ( addr u -- idx )
 	drop \ don't need the u as it is always 11
@@ -153,7 +153,7 @@ $1C constant DIR_FileSize
 : cat
 	prompt-file
 	fatfilename c@ 0= if exit then
-	." getting file: " fatfilename 11 type
+	." getting file: " fatfilename 11 type cr
 	fat32-rootdir sd-read drop
 	fatfilename 11 fat32-find-fileentry dup 0< if ." file not found" drop exit then
 	fat32-catn

@@ -36,6 +36,7 @@ $69 constant CMD41     \ SD_SEND_OP_COND (ACMD41)
 $7A constant CMD58     \ READ_OCR
 $50 constant CMD16     \ SET_BLOCKLEN
 $51 constant CMD17     \ READ BLOCK
+$58 constant CMD24     \ WRITE BLOCK
 
 $FF constant DUMMY_BYTE
 
@@ -67,6 +68,7 @@ $FF constant DUMMY_BYTE
 
 : BLOCK2ADDR ( block -- block ) 9 lshift ;
 
+\ read 512 bytes of data into sd-buf from blk, returns 0 if ok -1 if error
 : sd-read ( blk -- f )
 	BLOCK2ADDR
 	CMD17 swap sd-cmd
@@ -76,12 +78,37 @@ $FF constant DUMMY_BYTE
 		512 0 do sd> sd-buf i + c! loop
 	else
 		sd-unsel
-		." block read failed"
+		." read cmd failed"
 		$FF >sd
 		-1
 		exit
 	then
 	sd> sd> 2drop  \ checksum
+	sd-unsel
+	$FF >sd
+	0
+;
+
+\ write 512 bytes of data that is in sd-buf at blk, returns 0 if ok -1 if error
+: sd-write ( blk -- f )
+	BLOCK2ADDR
+	CMD24 swap sd-cmd
+	0= if
+		sd-sel
+		$FE >sd
+		512 0 do sd-buf i + c@ >sd loop
+	else
+		sd-unsel
+		." write cmd failed"
+		$FF >sd
+		-1
+		exit
+	then
+	$FF >sd	$FF >sd \ checksum
+	\ check response
+	sd> $1F and $05 <> if sd-unsel $FF >sd -1 exit then
+	\ wait for write to finish
+	begin sd> until
 	sd-unsel
 	$FF >sd
 	0
@@ -138,3 +165,36 @@ $FF constant DUMMY_BYTE
 
 : sd-buf. 0= if sd-buf 511 cr dump else cr ." Error" then ;
 : test-sd2 sd-read sd-buf. ;
+
+\ pseudo random
+7 variable seed
+: random    ( -- x )  \ return a 32-bit random number x
+    seed @
+    dup 13 lshift xor
+    dup 17 rshift xor
+    dup 5  lshift xor
+    dup seed !
+;
+
+: setseed   ( x -- )  \ seed the RNG with x
+    dup 0= or         \ map 0 to -1
+    seed !
+;
+
+: test-sdwrrd
+	sd-config
+	cr
+	7 setseed
+	512 0 do random sd-buf i + c! loop 				\ fill with random data
+	1024 sd-write if ." error writing" exit then 	\ write to 512K address
+	sd-buf 512 0 fill \ fill with zerojust in case
+	1024 sd-read if ." error reading" exit then
+	\ now check
+	7 setseed
+	512 0 do
+		random $FF and
+		sd-buf i + c@
+		<> if ." Data did not match at: " i . unloop exit then
+	loop
+	." write and read passed" cr
+;
