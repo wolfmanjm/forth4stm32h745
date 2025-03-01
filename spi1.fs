@@ -1,12 +1,11 @@
+\ SPI1 PA5 - SCK, PA6 - MISO, PB5 - MOSI at AF05
+\ NOTE should rename to spi1-
+
 #require lib_registers.fs
 
 RCC $F0 + constant RCC_APB2ENR
 RCC $4C + constant RCC_D1CCIPR
 RCC $50 + constant RCC_D2CCIP1R
-
-\ SPI1 PA5 - SCK, PA6 - MISO, PB5 - MOSI at AF05
-
-\ helpers
 
 \ cpol cpha
 $00 constant SPI_MODE0
