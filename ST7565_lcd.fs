@@ -1,5 +1,4 @@
 \ ST7565 based LCD driver
-\ TODO modified for H745
 
 #require gpio-simple.fs
 #require spi4.fs
@@ -113,7 +112,7 @@ LCD_WIDTH buffer: lcd_linebuf \ 128x8 linebuffer
 
 \ puts a character into the LCD at the current position
 : lcd-char ( c -- )
-    6 *  							\ char index this is 6 instea dof 5 as we had to store an even number of bytes
+    6 *  							\ char index this is 6 instead of 5 as we had to store an even number of bytes
     5 0 do  						\ 5 columns of pixels
     	dup i + 5x7FONT + c@  		\ fetch column from font
     	lcd_linebuf i + c!			\ write into linebuf
