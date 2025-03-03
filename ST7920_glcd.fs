@@ -223,7 +223,6 @@ GLCD_FRAMEBUF_SIZE buffer: glcd_framebuf
 	s" Line 2" 1 glcd-char-str
 	s" Line 3" 2 glcd-char-str
 	s" Line 4" 3 glcd-char-str
-
 ;
 
 : test-graphics
@@ -240,5 +239,55 @@ GLCD_FRAMEBUF_SIZE buffer: glcd_framebuf
 	s" Line 6" 5 0 glcd-graph-str
 	s" Line 7" 6 0 glcd-graph-str
 	s" Line 8" 7 0 glcd-graph-str
+	glcd-display
+;
+
+\ -------------------------------------------------------------
+\  Bresenham line
+\ -------------------------------------------------------------
+
+: glcd-putpixel ( x y -- )
+							\ get byte offset to set
+	over 8 / 				\ -- x y xo
+	swap 					\ -- x xo y
+	16 * + 					\ -- x bo
+	swap 					\ -- bo x
+							\ generate mask of bit to set in that byte
+	$07 and 				\ bottom 3 bits of x (x mod 8)
+	7 swap - 1 swap lshift 		\ -- bo mask
+	swap glcd_framebuf + dup c@ \ -- mask addr b
+	rot or swap c!
+;
+
+0 variable line-x1   0 variable line-y1
+0 variable line-sx   0 variable line-sy
+0 variable line-dx   0 variable line-dy
+0 variable line-err
+
+: line ( x0 y0 x1 y1 -- )
+
+  line-y1 ! line-x1 !
+
+  over line-x1 @ -   dup 0< if 1 else -1 then line-sx !   abs        line-dx !
+  dup  line-y1 @ -   dup 0< if 1 else -1 then line-sy !   abs negate line-dy !
+  line-dx @ line-dy @ + line-err !
+
+  begin
+    2dup glcd-putpixel
+    2dup line-x1 @ line-y1 @ d<>
+  while
+    line-err @ 2* >r
+    r@ line-dy @ > if line-dy @ line-err +! swap line-sx @ + swap then
+    r> line-dx @ < if line-dx @ line-err +!      line-sy @ +      then
+  repeat
+  2drop
+;
+
+: test-line
+	glcd-init
+	glcd-graphics-mode
+  	glcd-clear-framebuf
+ 	0 0 127 63 line
+ 	127 0 0 63 line
 	glcd-display
 ;
