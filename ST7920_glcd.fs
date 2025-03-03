@@ -9,7 +9,7 @@
 #require gpio-simple.fs
 #require spi4.fs
 
-\ #require ST7920_font.fs
+#require ST7920_font.fs
 
 \ define pins used for CS and A0
 PORTE 4 pin _GLCD_CS
@@ -28,35 +28,21 @@ PORTE 5 pin GLCD_BEEP
 
 : glcd-cmd ( b - )
 	glcd-cs
-	$F8 spi4-write1 drop 100 us
-	dup $F0 and spi4-write1 drop 4 lshift spi4-write1 drop 100 us
+	$F8 spi4-write1 drop 10 us
+	dup $F0 and spi4-write1 drop 4 lshift spi4-write1 drop 10 us
 	glcd-ncs
 ;
 
 : glcd-data ( b - )
 	glcd-cs
-	$FA spi4-write1 drop 100 us
-	dup $F0 and spi4-write1 drop 4 lshift spi4-write1 drop 100 us
+	$FA spi4-write1 drop 10 us
+	dup $F0 and spi4-write1 drop 4 lshift spi4-write1 drop 10 us
 	glcd-ncs
 ;
 
-\ 16 buffer: glcd_buf
-\ : glcd-buf! ( c # -- ) glcd_buf + c! ;
-\ : glcd-buf@ ( # -- u ) glcd_buf + c@ ;
-
-: glcd-graph-clear
-    \ clear GDRAM
-    16 0 do
-   		32 0 do
-	    	$80 i or glcd-cmd 		\ set y
-	    	$80 j or glcd-cmd		\ set x = 0
-	   	    	0 glcd-data
-	   	    	0 glcd-data
-        loop
-    loop
-;
-
 : glcd-init ( -- )
+	spi4-init 1000000 spi4-baud	3 spi4-mode
+
 	_GLCD_CS output
 	GLCD_BEEP output
 	GLCD_BEEP glcd-pin-low
@@ -108,6 +94,113 @@ PORTE 5 pin GLCD_BEEP
 	drop
 ;
 
+\ frame buffer holds the entire graphics screen
+GLCD_WIDTH GLCD_HEIGHT * 8 / constant GLCD_FRAMEBUF_SIZE
+GLCD_FRAMEBUF_SIZE buffer: glcd_framebuf
+: glcd-framebuf! ( c # -- ) glcd_framebuf + c! ;
+: glcd-framebuf@ ( # -- c ) glcd_framebuf + c@ ;
+
+: glcd-clear-framebuf glcd_framebuf GLCD_FRAMEBUF_SIZE 0 fill ;
+
+\ the following code is based on this algorithm...
+\ void RrdGlcd::renderChar(uint8_t *fb, char c, int ox, int oy) {
+\     if(fb == NULL) return;
+\     // using the specific font data where x is in one byte and y is in consecutive bytes
+\     // the x bits are left aligned and right padded
+\     int i= c*8; // character offset in font array
+\     int o= ox%8; // where in fb byte does it go
+\     int a= oy*16 + ox/8; // start address in frame buffer
+\     int mask= ~0xF8 >> o; // mask off top bits
+\     int mask2= ~0xF8 << (8-o); // mask off bottom bits
+\     for(int y=0;y<8;y++) {
+\         int b= font5x8[i+y]; // get font byte
+\         fb[a] &= mask; // clear top bits for font
+\         fb[a] |= (b>>o); // or in the fonts 1 bits
+\         if(o >= 4) { // it spans two fb bytes
+\             fb[a+1] &= mask2; // clear bottom bits for font
+\             fb[a+1] |= (b<<(8-o)); // or in the fonts 1 bits
+\         }
+\         a+=16; // next line
+\     }
+\ }
+
+: set-font-top-bits ( fontbyte fbaddr o -- )
+	$F8 not over rshift  	\ mask off top bits ~$F8>>o -- fontbyte fbaddr o mask
+	2 pick c@ and 			\ clear top bits for font 	-- fontbyte fbaddr o fb[a]masked
+	3 roll rot rshift or	\ 							-- fbaddr fb[a]masked|b>>o
+	swap c!					\ fb[a] = fb[a]masked|b>>o
+;
+: set-font-bottom-bits ( fontbyte fbaddr o -- )
+	swap 1+ swap					\ -- fontbyte fbaddr+1 o
+	$F8 not over 8 swap - lshift  	\ mask off bottom bits  ~0xF8 << (8-o) -- fontbyte fbaddr+1 o mask
+	2 pick c@ and 					\ clear top bits for font 	-- fontbyte fbaddr+1 o fb[a+1]masked
+	3 roll rot 8 swap - lshift or	\ 							-- fbaddr+1 fb[a+1]masked|b<<(8-o)
+	swap c!							\ fb[a+1] = fb[a+1]masked|b<<(8-o)
+;
+
+: glcd-render-char ( c ox oy -- )
+	over 8 mod 				\ c ox oy o
+	-rot 16 * swap 8 / + 	\ c o a
+	rot get-font			\ o a fontaddr
+	swap glcd_framebuf + 	\ o fontaddr fbaddr
+	swap 					\ o fbaddr fontaddr
+	8 0 do
+		dup i + c@ rot 2dup			\ -- o fontaddr fontbyte fbaddr fontbyte fbaddr
+		5 pick 						\ -- o fontaddr fontbyte fbaddr fontbyte fbaddr o
+		set-font-top-bits  			\ -- o fontaddr fontbyte fbaddr
+
+		3 pick 4 >= if 					\ it spans two fb bytes
+			2dup						\ -- o fontaddr fontbyte fbaddr fontbyte fbaddr
+			5 pick set-font-bottom-bits \ -- o fontaddr fontbyte fbaddr
+		then
+		16 + 							\ fbaddr += 16 for next line
+		-rot drop 						\ o fbaddr fontaddr
+	loop
+	2drop drop
+;
+
+: glcd-graph-char ( c row col -- )
+	6 * 				\ x
+	dup 6 + GLCD_WIDTH > if 2drop drop exit then \ skip if wraps the line
+	swap 8 *  			\ c x y
+	glcd-render-char
+;
+
+: glcd-graph-str ( saddr n row col -- )
+	3 roll 3 roll 						\ -- row col saddr n
+	0 do   								\ -- row col saddr
+		dup i + c@ 						\ -- row col saddr c
+		3 pick 3 pick glcd-graph-char
+		swap 1+ swap 					\ increment the col
+	loop
+	2drop drop
+;
+
+: glcd-graph-clear
+    \ clear GDRAM
+    16 0 do
+   		32 0 do
+	    	$80 i or glcd-cmd 		\ set y
+	    	$80 j or glcd-cmd		\ set x = 0
+	   	    	0 glcd-data
+	   	    	0 glcd-data
+        loop
+    loop
+;
+
+: glcd-display
+	\ update GDRAM from framebuffer
+	glcd_framebuf
+    2 0 do
+   		GCLD_PAGE_HEIGHT 0 do
+	    	$80 i or glcd-cmd 						\ set y
+	    	j 0= if $80 else $88 then glcd-cmd
+	   	    GLCD_WIDTH 8 / 0 do dup c@ glcd-data 1+ loop
+        loop
+    loop
+    drop
+;
+
 : glcd-beep
 	100 0 do
 		GLCD_BEEP glcd-pin-high
@@ -120,7 +213,6 @@ PORTE 5 pin GLCD_BEEP
 \ : lcd-printn ( row col n -- nrow ncol ) n>str lcd-write-str ;
 
 : test-glcd
-	spi4-init 1000000 spi4-baud	3 spi4-mode
 	glcd-init
 	\ glcd-beep
 	glcd-graphics-mode
@@ -132,4 +224,21 @@ PORTE 5 pin GLCD_BEEP
 	s" Line 3" 2 glcd-char-str
 	s" Line 4" 3 glcd-char-str
 
+;
+
+: test-graphics
+	glcd-init
+	\ glcd-beep
+	glcd-graphics-mode
+  	glcd-graph-clear
+  	glcd-clear-framebuf
+	s" Line 1" 0 0 glcd-graph-str
+	s" Line 2" 1 0 glcd-graph-str
+	s" Line 3" 2 0 glcd-graph-str
+	s" Line 4 12345678901234" 3 0 glcd-graph-str
+	s" Line 5" 4 0 glcd-graph-str
+	s" Line 6" 5 0 glcd-graph-str
+	s" Line 7" 6 0 glcd-graph-str
+	s" Line 8" 7 0 glcd-graph-str
+	glcd-display
 ;
