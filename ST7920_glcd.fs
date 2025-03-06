@@ -97,8 +97,6 @@ PORTE 5 pin GLCD_BEEP
 \ frame buffer holds the entire graphics screen
 GLCD_WIDTH GLCD_HEIGHT * 8 / constant GLCD_FRAMEBUF_SIZE
 GLCD_FRAMEBUF_SIZE buffer: glcd_framebuf
-: glcd-framebuf! ( c # -- ) glcd_framebuf + c! ;
-: glcd-framebuf@ ( # -- c ) glcd_framebuf + c@ ;
 
 : glcd-clear-framebuf glcd_framebuf GLCD_FRAMEBUF_SIZE 0 fill ;
 
@@ -209,8 +207,9 @@ GLCD_FRAMEBUF_SIZE buffer: glcd_framebuf
 	loop
 ;
 
-\ : n>str s>d TUCK DABS <#  #S ROT SIGN  #> ;
-\ : lcd-printn ( row col n -- nrow ncol ) n>str lcd-write-str ;
+: n>str s>d TUCK DABS <#  #S ROT SIGN  #> ;
+: glcd-cprintn ( row n -- ) n>str rot glcd-char-str ;
+: glcd-gprintn ( row col n -- ) n>str 2swap glcd-graph-str ;
 
 : test-glcd
 	glcd-init
@@ -222,7 +221,7 @@ GLCD_FRAMEBUF_SIZE buffer: glcd_framebuf
 	s" Line 1" 0 glcd-char-str
 	s" Line 2" 1 glcd-char-str
 	s" Line 3" 2 glcd-char-str
-	s" Line 4" 3 glcd-char-str
+	3 12345678 glcd-cprintn
 ;
 
 : test-graphics
@@ -234,7 +233,7 @@ GLCD_FRAMEBUF_SIZE buffer: glcd_framebuf
 	s" Line 1" 0 0 glcd-graph-str
 	s" Line 2" 1 0 glcd-graph-str
 	s" Line 3" 2 0 glcd-graph-str
-	s" Line 4 12345678901234" 3 0 glcd-graph-str
+	s" Line 4" 3 0 glcd-graph-str 10 0 do 3 7 i + i glcd-gprintn loop
 	s" Line 5" 4 0 glcd-graph-str
 	s" Line 6" 5 0 glcd-graph-str
 	s" Line 7" 6 0 glcd-graph-str

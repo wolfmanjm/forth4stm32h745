@@ -30,7 +30,21 @@
 
 $E000E100 constant NVIC
 $58000400 constant SYSCFG
+
 $58024400 constant RCC ( Reset and clock control )
+	registers
+		drop $d0
+		reg _rRSR (  )  \ RCC Reset Status Register
+		reg _rAHB3ENR (  )  \ RCC AHB3 Clock Register
+		reg _rAHB1ENR (  )  \ RCC AHB1 Clock Register
+		reg _rAHB2ENR (  )  \ RCC AHB2 Clock Register
+		reg _rAHB4ENR (  )  \ RCC AHB4 Clock Register
+		reg _rAPB3ENR (  )  \ RCC APB3 Clock Register
+		reg _rAPB1LENR (  )  \ RCC APB1 Clock Register
+		reg _rAPB1HENR (  )  \ RCC APB1 Clock Register
+		reg _rAPB2ENR (  )  \ RCC APB2 Clock Register
+		reg _rAPB4ENR (  )  \ RCC APB4 Clock Register
+	end-registers
 
 $58020000 constant PORTA
 $58020400 constant PORTB
@@ -257,6 +271,8 @@ $58026000 constant ADC3 ( Analog to Digital Converter )
 	    reg _aCALFACT2 	  \ ADC Calibration Factor register  2
 	end-registers
 
+
+: enable-port ( portx -- ) PORTA - $400 / bit RCC _rAHB4ENR bis! ;
 
 \ Port Mode Register - 00=Input  01=Output  10=Alternate  11=Analog
 %00 constant MODE_Input  

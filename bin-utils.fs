@@ -3,8 +3,6 @@
 \ This program must be loaded before memmap.fs as it provided the pretty printing legend for generic 32 bit prints
 \ Also included is "bin." which prints the binary form of a number with no spaces between numbers for easy copy and pasting purposes
 
-compiletoflash
-
 \ -------------------
 \  Beautiful output
 \ -------------------
@@ -105,5 +103,3 @@ binary b8loop. decimal cr ;
 ." 1|1|1|1|1|1|" cr
 ." 5|4|3|2|1|0|9|8|7|6|5|4|3|2|1|0 " cr
 binary b16loop-a. decimal cr ;
-
-compiletoram

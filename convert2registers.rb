@@ -5,11 +5,11 @@ def hex_to_decimal(hex_string)
 end
 
 # set these
-device = "ADC"
-prefix = "a"
+device = "RCC"
+prefix = "r"
 
 # Read the input file
-input_file = 'input.txt'
+input_file = 'STM32H750x.memmap-np.fs'
 output_file = 'output.txt'
 
 addr = 0
@@ -20,7 +20,7 @@ File.open(input_file, 'r') do |file|
   	out_file.puts "registers"
     file.each_line do |line|
       # Use regular expression to match the required parts of the line
-      if match = line.match(/#{device}[0-9] \$([0-9a-fA-F]+) \+ constant #{device}[0-9]_(\w+).*\\ (.+)/)
+      if match = line.match(/#{device}[0-9]* \$([0-9a-fA-F]+) \+ constant #{device}[0-9]*_(\w+).*\\ (.+)/)
         # Extract the register name and comment
         hexaddr = match[1]
         reg_name = match[2]
