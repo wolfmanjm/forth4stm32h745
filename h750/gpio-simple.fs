@@ -40,10 +40,14 @@
 
 \ set given pin to value
 : set ( value pin port -- )
-	_pODR
-	swap bit swap
-	rot         \ move value to tos
-	0= if bic! else bis! then
+	\ _pODR
+	\ swap bit swap
+	\ rot         \ move value to tos
+	\ 0= if bic! else bis! then
+	\ BSRR version is atomic and does not need a read modify write cycle
+	_pBSSR swap bit swap rot
+	0= if swap 16 lshift swap then
+	!
 ;
 
 \ is given pin set
@@ -59,7 +63,7 @@ PORTC 13 pin switch1
 	PORTE enable-port
 	PORTC enable-port
 	led output
-	switch1 2dup input
+	switch1 input
 ;
 
 0 variable cnt

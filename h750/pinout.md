@@ -48,3 +48,12 @@ SPI1 flash
 * PD7 MOSI
 * PB3 CLK
 * PD6 CS
+
+SDMMC1 GPIO Configuration
+-------------------------
+* PC8  SDMMC1_D0
+* PC9  SDMMC1_D1
+* PC10 SDMMC1_D2
+* PC11 SDMMC1_D3
+* PC12 SDMMC1_CK
+* PD2  SDMMC1_CMD
