@@ -17,37 +17,26 @@ process = None
 def write2proc(line):
     global process
     process.stdin.write(f"{line}\n")
+    process.stdin.flush()
 
 
 def sendchar(ch):
     global process
     process.stdin.write(ch)
+    process.stdin.flush()
 
 
 def run(cmd):
     global process
-    print(f"running command: {cmd}")
-    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True, universal_newlines=True, bufsize=0) as p:
+
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False, universal_newlines=True, bufsize=0) as p:
         process = p
 
-        sel = selectors.DefaultSelector()
-        sel.register(p.stdout, selectors.EVENT_READ)
-        sel.register(p.stderr, selectors.EVENT_READ)
+        while True:
+            s = p.stdout.readline()
+            sys.stdout.write(s)
+            sys.stdout.flush()
 
-        ok = True
-        while ok:
-            for key, _ in sel.select(None):
-                data = key.fileobj.readline()
-                if not data:
-                    ok = False
-                    break
-                if key.fileobj is p.stdout:
-                    print(f'{data}', end='')
-
-                else:  # stderr
-                    print(f'{data}', end='')
-
-        sel.close()
     print('command complete')
 
 

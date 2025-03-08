@@ -33,8 +33,10 @@ $58000400 constant SYSCFG
 
 $58024400 constant RCC ( Reset and clock control )
 	registers
+		drop $2C
+		reg _rPLLCFGR 		\ RCC PLLs Configuration  Register
 		drop $d0
-		reg _rRSR (  )  \ RCC Reset Status Register
+		reg _rRSR (  )  	\ RCC Reset Status Register
 		reg _rAHB3ENR (  )  \ RCC AHB3 Clock Register
 		reg _rAHB1ENR (  )  \ RCC AHB1 Clock Register
 		reg _rAHB2ENR (  )  \ RCC AHB2 Clock Register

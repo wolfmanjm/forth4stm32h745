@@ -18,24 +18,50 @@ RCC_BASE $E0 + constant RCC_AHB4ENR
 RCC_BASE $E8 + constant RCC_APB1ENR
 RCC_BASE $F0 + constant RCC_APB2ENR
 
-
+0 variable rcc_pllm
+0 variable rcc_plln
+0 variable rcc_pllp
+0 variable rcc_pllq
+0 variable rcc_pllsrc
+0 variable rcc_pll1vco
 : get-pll
-	RCC_PLLCKSELR @ %11 and 						\ pllsource
+	RCC_PLLCKSELR @ %11 and dup rcc_pllsrc !		\ pllsource
 	RCC_PLLCKSELR @ %111111 4 lshift and 4 rshift   \ pllm
-	." PLLM: " dup .
-	." PLL src: "
+	dup rcc_pllm !
 	swap case
-		%10 of ." HSE: " HSE_VALUE dup . endof
-		%00 of ." HSI: " HSI_VALUE dup . endof
-		%01 of ." CSI: " CSI_VALUE dup . endof
+		%10 of HSE_VALUE endof
+		%00 of HSI_VALUE endof
+		%01 of CSI_VALUE endof
 	endcase
 
-	swap / RCC_PLL1DIVR @ $1FF and 1+				\ PLLN pllvco
-	." PLLN: " dup .
+	swap / RCC_PLL1DIVR @ $1FF and 1+						\ PLLN pllvco
+	dup rcc_plln !
 	*
-	RCC_PLL1DIVR @ %1111111 9 lshift and 9 rshift 1+  \ pllp
-	." PLLP: " dup .
+
+	dup rcc_pll1vco ! 										\ store vco
+
+	RCC_PLL1DIVR @ %1111111 9 lshift and 9 rshift 1+  		\ pllp
+	dup rcc_pllp !
 	/
+;
+
+: get-pllq
+	RCC_PLL1DIVR @ $007F0000 and 16 rshift 1+ dup rcc_pllq !	 \ pllq
+	rcc_pll1vco @ swap /
+;
+
+: pll.
+	cr ." PLL Freq: " get-pll .
+	cr ." PLL src: "
+	rcc_pllsrc @ case
+		%10 of ." HSE: " HSE_VALUE . endof
+		%00 of ." HSI: " HSI_VALUE . endof
+		%01 of ." CSI: " CSI_VALUE . endof
+	endcase
+	cr ." PLLM: " rcc_pllm @ .
+	cr ." PLLN: " rcc_plln @ .
+	cr ." PLLP: " rcc_pllp @ .
+	cr ." PLLQ: " get-pllq drop  rcc_pllq @ .
 ;
 
 : get-clk-src RCC_CFGR @ RCC_CFGR_SWS and 3 rshift ;

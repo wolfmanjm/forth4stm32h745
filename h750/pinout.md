@@ -57,3 +57,12 @@ SDMMC1 GPIO Configuration
 * PC11 SDMMC1_D3
 * PC12 SDMMC1_CK
 * PD2  SDMMC1_CMD
+
+QSPI
+----
+* PD13 - IO3
+* PE2  - IO2
+* PD12 - IO1
+* PD11 - IO0
+* PB2  - CLK
+* PB6  - NCS

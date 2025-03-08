@@ -45,7 +45,7 @@
 	\ rot         \ move value to tos
 	\ 0= if bic! else bis! then
 	\ BSRR version is atomic and does not need a read modify write cycle
-	_pBSSR swap bit swap rot
+	_pBSRR swap bit swap rot
 	0= if swap 16 lshift swap then
 	!
 ;
@@ -77,7 +77,7 @@ PORTC 13 pin switch1
 
 		1 cnt +!
 
-		switch1 set? if exit then
+		switch1 set? if ." button pressed" exit then
 		key?
 	until
 ;
