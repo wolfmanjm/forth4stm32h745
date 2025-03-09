@@ -186,7 +186,7 @@ $FF constant DUMMY_BYTE
 	7 setseed
 	512 0 do random sd-buf i + c! loop 				\ fill with random data
 	1024 sd-write if ." error writing" exit then 	\ write to 512K address
-	sd-buf 512 0 fill \ fill with zerojust in case
+	sd-buf 512 0 fill \ fill with zero just in case
 	1024 sd-read if ." error reading" exit then
 	\ now check
 	7 setseed
