@@ -72,7 +72,6 @@ def main():
             break  # Handle Ctrl+D for exit
         except KeyboardInterrupt:
             sendchar("\x03")
-            continue
 
     print("Goodbye!")
 

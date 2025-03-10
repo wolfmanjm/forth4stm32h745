@@ -6,9 +6,10 @@
 \ PC12    ------> SDMMC1_CK
 \ PD2     ------> SDMMC1_CMD
 
-#require sdmmc1_defs.fs
 #require ../lib_registers.fs
+#require sdmmc1_defs.fs
 #require ../cycles.fs
+#require ../dump.txt
 
 12 bit constant CPSM_EN
 : sdmmc-send-cmd ( respose-type cmd arg -- )
@@ -18,6 +19,12 @@
 ;
 
 : sdmmc-init
+	\ force reset of SDMMC1
+	RCC_AHB3RSTR_SDMMC1RST bis!
+	RCC_AHB3RSTR_SDMMC1RST bic!
+
+	3 SDMMC1_POWER_PWRCTRL bic!
+
 	init-cycles
 	\ configure clock as PLL1 DIVQ
 	$00020000 RCC _rPLLCFGR bis!
@@ -69,8 +76,20 @@
 ;
 
 : sdmmc-clear-static-flags
-	\ clear all static flags
-	0 bit 2 bit or 6 bit or 7 bit or 21 bit or SDMMC1_ICR !
+	\ clear all static flags  [28, 21, 11:0]
+	%111111111111 21 bit or 28 bit or SDMMC1_ICR !
+;
+
+: sdmmc-clear-static-cmd-flags
+    \ SDMMC_FLAG_CCRCFAIL|SDMMC_FLAG_CTIMEOUT|SDMMC_FLAG_CMDREND|SDMMC_FLAG_CMDSENT|SDMMC_FLAG_BUSYD0END
+	%11001001 21 bit or SDMMC1_ICR !
+;
+
+: sdmmc-clear-static-data-flags
+	\ SDMMC_FLAG_DCRCFAIL|SDMMC_FLAG_DTIMEOUT|SDMMC_FLAG_TXUNDERR|SDMMC_FLAG_RXOVERR|
+	\ SDMMC_FLAG_DATAEND|SDMMC_FLAG_DHOLD|SDMMC_FLAG_DBCKEND|SDMMC_FLAG_DABORT|
+	\ SDMMC_FLAG_IDMATE|SDMMC_FLAG_IDMABTC
+	1 bit 3 bit or 4 bit or 5 bit or 8 bit or 9 bit or 10 bit or 11 bit or 27 bit or 28 bit or SDMMC1_ICR !
 ;
 
 : sdmmc-get-cmd-resp7 ( -- flg )
@@ -101,7 +120,7 @@
 	0= if $80000000 exit then   \ timeout
 	SDMMC1_STAR_CTIMEOUT? if SDMMC1_ICR_CTIMEOUTC ! $04 exit then
 	SDMMC1_STAR_CCRCFAIL? if SDMMC1_ICR_CCRCFAILC ! $01 exit then
-	sdmmc-clear-static-flags
+	sdmmc-clear-static-cmd-flags
 	0
 ;
 
@@ -116,7 +135,7 @@
 	until
 	0= if $80000000 exit then   \ timeout
 	SDMMC1_STAR_CTIMEOUT? if SDMMC1_ICR_CTIMEOUTC ! $04 exit then
-	sdmmc-clear-static-flags
+	sdmmc-clear-static-cmd-flags
 	0
 ;
 
@@ -159,7 +178,7 @@
 	0= if drop $80000000 exit then   \ timeout
 	SDMMC1_STAR_CTIMEOUT? if drop SDMMC1_ICR_CTIMEOUTC ! $04 exit then
 	SDMMC1_STAR_CCRCFAIL? if drop SDMMC1_ICR_CCRCFAILC ! $01 exit then
-	sdmmc-clear-static-flags
+	sdmmc-clear-static-cmd-flags
 	SDMMC1_RESPCMDR_RESPCMD? <> if $02 exit then
 	SDMMC1_RESP1R_CARDSTATUS1? $FDFFE008 and   \ and with error bits
 ;
@@ -177,7 +196,7 @@
 	SDMMC1_STAR_CTIMEOUT? if drop SDMMC1_ICR_CTIMEOUTC ! $80000004 exit then
 	SDMMC1_STAR_CCRCFAIL? if drop SDMMC1_ICR_CCRCFAILC ! $80000001 exit then
 	SDMMC1_RESPCMDR_RESPCMD? <> if $80000001 exit then
-	sdmmc-clear-static-flags
+	sdmmc-clear-static-cmd-flags
 	SDMMC1_RESP1R_CARDSTATUS1? dup $00002000 $00004000 or $00008000 or and if ." resp6 error: " hex. $80000000 exit then
 	16 rshift
 ;
@@ -188,6 +207,7 @@
 7 constant CMD_7
 8 constant CMD_8
 9 constant CMD_9
+13 constant CMD_13
 16 constant CMD_16
 17 constant CMD_17
 18 constant CMD_18
@@ -218,7 +238,7 @@ $300 constant RESPONSE_LONG
 		SDMMC1_STAR_CMDSENT? if true else 1 ms 1- dup 0= then
 	until
 	0= if $80000000 exit then   \ timeout
-	sdmmc-clear-static-flags
+	sdmmc-clear-static-cmd-flags
 	0
 ;
 
@@ -271,6 +291,29 @@ $300 constant RESPONSE_LONG
 	false
 ;
 
+$01 constant SD_CARD_READY           \ Card state is ready
+$02 constant SD_CARD_IDENTIFICATION  \ Card is in identification state
+$03 constant SD_CARD_STANDBY         \ Card is in standby state
+$04 constant SD_CARD_TRANSFER        \ Card is in transfer state
+$05 constant SD_CARD_SENDING         \ Card is sending an operation
+$06 constant SD_CARD_RECEIVING       \ Card is receiving operation information
+$07 constant SD_CARD_PROGRAMMING     \ Card is in programming state
+$08 constant SD_CARD_DISCONNECTED    \ Card is disconnected
+$FF constant SD_CARD_ERROR           \ Card response Error
+: sdmmc-get-cardstate ( -- state )
+	RESPONSE_SHORT CMD_13 rca @ 16 lshift sdmmc-send-cmd
+	CMD_13 sdmmc-get-cmd-resp1 dup if ." CMD13 error response: " hex. true exit else drop then
+	SDMMC1_RESP1R_CARDSTATUS1? 9 rshift $0F and
+;
+
+: sdmmc-wait-ready ( -- errflg )
+	$00100000 0 do
+		sdmmc-get-cardstate SD_CARD_TRANSFER = if unloop false exit then
+	loop
+	." wait ready timed out: " sdmmc-get-cardstate hex.
+	true
+;
+
 : sdmmc-start
 	sdmmc-go-idle if ." failed first go idle" exit then
 	\ CMD8
@@ -305,6 +348,8 @@ $300 constant RESPONSE_LONG
 	RESPONSE_SHORT CMD_16 512 sdmmc-send-cmd
 	CMD_16 sdmmc-get-cmd-resp1 dup if ." Set Block size error response: " hex. exit else drop then
 
+	\ check card state
+	sdmmc-wait-ready if ." card is not ready" then
 ;
 
 : sdmmc-multiblockread ( blkaddr -- errflg )
@@ -322,23 +367,80 @@ $300 constant RESPONSE_LONG
 
 : sdmmc-cmd-stoptransfer ." multiblock not implemented yet" ( TODO ) ;
 
-: sdmmc-read-blocks ( bufaddr blkaddr nblks -- errflg )
+\ : sdmmc-read-blocks ( bufaddr blk# nblks -- errflg )
+\ 	0 SDMMC1_DCTRL !
+\ 	high_capacity_card @ not if swap 512 * swap then
+\ 	\ setup DPSM
+\ 	$FFFFFFFF SDMMC1_DTIMER !
+\ 	dup 512 * >r r@ SDMMC1_DLENR !
+\ 	$FFFF SDMMC1_DCTRL bic!
+\ 	%1001 SDMMC1_DCTRL_DBLOCKSIZE bis! \ 512byte block length
+\ 	SDMMC1_DCTRL_DTDIR bis!
+\ 	%11 SDMMC1_DCTRL_DTMODE bic!
+\ 	SDMMC1_DCTRL_DTEN bic!
+\ 	SDMMC1_CMDR_CMDTRANS bis!
+\ 	1 > if sdmmc-multiblockread else sdmmc-singleblockread then
+\ 	if rdrop drop sdmmc-clear-static-flags true exit then
+\ 	r@  		\ -- buffer dataremaining
+\ 	swap 	 	\ -- dataremaining buffer
+\ 				\ read data into supplied buffer
+\ 	begin
+\ 		SDMMC1_STAR_RXOVERR? SDMMC1_STAR_DCRCFAIL? or
+\ 		SDMMC1_STAR_DTIMEOUT? or SDMMC1_STAR_DATAEND? or
+\ 		not
+\ 	while											\ -- dataremaining buffer
+\ 		over 32 >= SDMMC1_STAR_RXFIFOHF? and if
+\ 			32 0 do 								\ read the data from the fifo
+\ 				SDMMC1_FIFOR @   					\ -- dataremaining buffer data
+\ 				dup           $FF and 2 pick i + c!
+\ 				dup 8  rshift $FF and 2 pick i + 1 + c!
+\ 				dup 16 rshift $FF and 2 pick i + 2 + c!
+\ 				    24 rshift $FF and   over i + 3 + c!
+\ 			4 +loop
+\ 			32 + swap 32 - swap
+\ 		then
+\ 	repeat
+\ 	2drop
+
+\ 	SDMMC1_CMDR_CMDTRANS bic!
+
+\ 	\ Send stop transmission command in case of multiblock read
+\ 	r> 512 > SDMMC1_STAR_DATAEND? and if sdmmc-cmd-stoptransfer then
+
+\ 	\ check for errors
+\ 	SDMMC1_STAR_RXOVERR? SDMMC1_STAR_DCRCFAIL? or SDMMC1_STAR_DTIMEOUT? or
+\ 	if
+\		." errors detected: " SDMMC1_STAR @ hex.
+\ 		sdmmc-clear-static-flags
+\ 		true
+\ 		exit
+\ 	then
+\	sdmmc-clear-static-data-flags
+\	sdmmc-wait-ready if ." card is not ready after read" true exit then
+\ 	false
+\ ;
+
+512 16 + buffer: tsdbuf
+\ get a 16 byte aligned buffer, only needed for dumps to be nice
+tsdbuf 16 + $0F not and constant sdbuf
+
+\ read a single block into the sdbuf
+: sdmmc-read-block ( blk# -- errflg )
 	0 SDMMC1_DCTRL !
-	high_capacity_card @ not if swap 512 * swap then
+	high_capacity_card @ not if 512 * then
 	\ setup DPSM
 	$FFFFFFFF SDMMC1_DTIMER !
-	dup 512 * >r r@ SDMMC1_DLENR !
-	$FFFF SDMMC1_DCTRL bic!
+	512 SDMMC1_DLENR !
+	\ $FFFF SDMMC1_DCTRL bic!
 	%1001 SDMMC1_DCTRL_DBLOCKSIZE bis! \ 512byte block length
 	SDMMC1_DCTRL_DTDIR bis!
-	%11 SDMMC1_DCTRL_DTMODE bic!
-	SDMMC1_DCTRL_DTEN bic!
+	\ %11 SDMMC1_DCTRL_DTMODE bic!
+	\ SDMMC1_DCTRL_DTEN bic!
 	SDMMC1_CMDR_CMDTRANS bis!
-	1 > if sdmmc-multiblockread else sdmmc-singleblockread then
-	if rdrop drop true exit then
-	r@  		\ -- buffer dataremaining
-	swap 	 	\ -- dataremaining buffer
-				\ read data into supplied buffer
+	sdmmc-singleblockread if sdmmc-clear-static-flags true exit then
+
+	\ read data into sdbuf
+	512 sdbuf										\ -- dataremaining buffer
 	begin
 		SDMMC1_STAR_RXOVERR? SDMMC1_STAR_DCRCFAIL? or
 		SDMMC1_STAR_DTIMEOUT? or SDMMC1_STAR_DATAEND? or
@@ -346,38 +448,36 @@ $300 constant RESPONSE_LONG
 	while											\ -- dataremaining buffer
 		over 32 >= SDMMC1_STAR_RXFIFOHF? and if
 			32 0 do 								\ read the data from the fifo
-				SDMMC1_FIFOR @   					\ -- dataremaining buffer data
+				SDMMC1_FIFOR @   					\ -- dataremaining buffer data32
 				dup           $FF and 2 pick i + c!
 				dup 8  rshift $FF and 2 pick i + 1 + c!
 				dup 16 rshift $FF and 2 pick i + 2 + c!
 				    24 rshift $FF and   over i + 3 + c!
 			4 +loop
-			32 + swap 32 - swap
+			32 + swap 32 - swap  					\ -- dataremaining-32 buffer+32
 		then
+		\ TODO check for timeout and sdmmc-clear-static-flags
+
 	repeat
 	2drop
 
 	SDMMC1_CMDR_CMDTRANS bic!
 
-	\ Send stop transmission command in case of multiblock read
-	r> 512 > SDMMC1_STAR_DATAEND? and if sdmmc-cmd-stoptransfer then
-
 	\ check for errors
 	SDMMC1_STAR_RXOVERR? SDMMC1_STAR_DCRCFAIL? or SDMMC1_STAR_DTIMEOUT? or
-	if
-		sdmmc-clear-static-flags
-		true
-		exit
-	then
+	if ." errors detected: " SDMMC1_STAR @ hex. sdmmc-clear-static-flags true exit then
+	sdmmc-clear-static-data-flags
 
+	sdmmc-wait-ready if ." card is not ready after read" true exit then
 	false
 ;
 
-512 32 + buffer: tbuf
-tbuf 16 + $0F not and constant buf
+\ compatibility with fat32
+: sd-read sdmmc-read-block ;
+: sd-init sdmmc-init ;
+: sd-config sdmmc-start ;
+: sd-buf sdbuf ;
 
-: test-read
-	sdmmc-init
-	sdmmc-start
-	buf 0 1 sdmmc-read-blocks if ." read failed" then
-;
+: sdbuf. 0= if sdbuf 511 cr dump else cr ." Error" then ;
+: test-read1 ( blk# -- ) sdmmc-read-block sdbuf. ;
+: test-sdmmc sdmmc-init sdmmc-start ;

@@ -200,3 +200,6 @@ SDMMC1 $10 + constant SDMMC1_RESPCMDR ( read-only )  \ SDMMC command response  r
 \ SDMMC1_RESPCMDR (read-only) Reset:0xA3C5DD01
 : SDMMC1_RESPCMDR_RESPCMD? ( --  x ) SDMMC1_RESPCMDR @ ; \ SDMMC1_RESPCMDR_RESPCMD, Response command index
 
+\ resets for the SDMMC1
+RCC $7C + constant RCC_AHB3RSTR
+: RCC_AHB3RSTR_SDMMC1RST ( -- x addr ) 16 bit RCC_AHB3RSTR ;
