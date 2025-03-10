@@ -160,7 +160,7 @@
 	SDMMC1_STAR_CTIMEOUT? if drop SDMMC1_ICR_CTIMEOUTC ! $04 exit then
 	SDMMC1_STAR_CCRCFAIL? if drop SDMMC1_ICR_CCRCFAILC ! $01 exit then
 	sdmmc-clear-static-flags
-	SDMMC1_RESPCMDR_RESPCMD? <> if $01 exit then
+	SDMMC1_RESPCMDR_RESPCMD? <> if $02 exit then
 	SDMMC1_RESP1R_CARDSTATUS1? $FDFFE008 and   \ and with error bits
 ;
 
@@ -189,6 +189,8 @@
 8 constant CMD_8
 9 constant CMD_9
 16 constant CMD_16
+17 constant CMD_17
+18 constant CMD_18
 41 constant CMD_41
 55 constant CMD_55
 
@@ -250,18 +252,18 @@ $300 constant RESPONSE_LONG
 	sdmmc-get-cmd-resp2 dup if ." CMD2 error response: " hex. true exit else drop then
 	\ Get Card identification number data
 	SDMMC1_RESP1R_CARDSTATUS1? cid0 ! SDMMC1_RESP2R_CARDSTATUS2? cid1 !	SDMMC1_RESP3R_CARDSTATUS3? cid2 ! SDMMC1_RESP4R_CARDSTATUS4? cid3 !
-	." CID: " cid0 @ hex. cid1 @ hex. cid2 @ hex. cid3 @ hex. cr
+	\ ." CID: " cid0 @ hex. cid1 @ hex. cid2 @ hex. cid3 @ hex. cr
 
 	RESPONSE_SHORT CMD_3 0 sdmmc-send-cmd
 	CMD_3 sdmmc-get-cmd-resp6 dup $80000000 and if ." CMD3 init card error: " hex. true exit then
 	rca !
-	." RCA:" rca @ hex. cr
+	\ ." RCA:" rca @ hex. cr
 
 	RESPONSE_LONG CMD_9 rca @ 16 lshift sdmmc-send-cmd
 	sdmmc-get-cmd-resp2 dup if ." CMD9 error response: " hex. true exit else drop then
 	\ Get Card specific data
 	SDMMC1_RESP1R_CARDSTATUS1? csd0 ! SDMMC1_RESP2R_CARDSTATUS2? csd1 !	SDMMC1_RESP3R_CARDSTATUS3? csd2 ! SDMMC1_RESP4R_CARDSTATUS4? csd3 !
-	." CSD: " csd0 @ hex. csd1 @ hex. csd2 @ hex. csd3 @ hex. cr
+	\ ." CSD: " csd0 @ hex. csd1 @ hex. csd2 @ hex. csd3 @ hex. cr
 
 	\ select the card
 	RESPONSE_SHORT CMD_7 rca @ 16 lshift sdmmc-send-cmd
@@ -305,3 +307,77 @@ $300 constant RESPONSE_LONG
 
 ;
 
+: sdmmc-multiblockread ( blkaddr -- errflg )
+	." WARNING multiblock not implemented yet"
+	RESPONSE_SHORT CMD_18 rot sdmmc-send-cmd
+	CMD_18 sdmmc-get-cmd-resp1 dup if ." CMD18 error response: " hex. true exit else drop then
+	false
+;
+
+: sdmmc-singleblockread ( blkaddr -- errflg )
+	RESPONSE_SHORT CMD_17 rot sdmmc-send-cmd
+	CMD_17 sdmmc-get-cmd-resp1 dup if ." CMD17 error response: " hex. true exit else drop then
+	false
+;
+
+: sdmmc-cmd-stoptransfer ." multiblock not implemented yet" ( TODO ) ;
+
+: sdmmc-read-blocks ( bufaddr blkaddr nblks -- errflg )
+	0 SDMMC1_DCTRL !
+	high_capacity_card @ not if swap 512 * swap then
+	\ setup DPSM
+	$FFFFFFFF SDMMC1_DTIMER !
+	dup 512 * >r r@ SDMMC1_DLENR !
+	$FFFF SDMMC1_DCTRL bic!
+	%1001 SDMMC1_DCTRL_DBLOCKSIZE bis! \ 512byte block length
+	SDMMC1_DCTRL_DTDIR bis!
+	%11 SDMMC1_DCTRL_DTMODE bic!
+	SDMMC1_DCTRL_DTEN bic!
+	SDMMC1_CMDR_CMDTRANS bis!
+	1 > if sdmmc-multiblockread else sdmmc-singleblockread then
+	if rdrop drop true exit then
+	r@  		\ -- buffer dataremaining
+	swap 	 	\ -- dataremaining buffer
+				\ read data into supplied buffer
+	begin
+		SDMMC1_STAR_RXOVERR? SDMMC1_STAR_DCRCFAIL? or
+		SDMMC1_STAR_DTIMEOUT? or SDMMC1_STAR_DATAEND? or
+		not
+	while											\ -- dataremaining buffer
+		over 32 >= SDMMC1_STAR_RXFIFOHF? and if
+			32 0 do 								\ read the data from the fifo
+				SDMMC1_FIFOR @   					\ -- dataremaining buffer data
+				dup           $FF and 2 pick i + c!
+				dup 8  rshift $FF and 2 pick i + 1 + c!
+				dup 16 rshift $FF and 2 pick i + 2 + c!
+				    24 rshift $FF and   over i + 3 + c!
+			4 +loop
+			32 + swap 32 - swap
+		then
+	repeat
+	2drop
+
+	SDMMC1_CMDR_CMDTRANS bic!
+
+	\ Send stop transmission command in case of multiblock read
+	r> 512 > SDMMC1_STAR_DATAEND? and if sdmmc-cmd-stoptransfer then
+
+	\ check for errors
+	SDMMC1_STAR_RXOVERR? SDMMC1_STAR_DCRCFAIL? or SDMMC1_STAR_DTIMEOUT? or
+	if
+		sdmmc-clear-static-flags
+		true
+		exit
+	then
+
+	false
+;
+
+512 32 + buffer: tbuf
+tbuf 16 + $0F not and constant buf
+
+: test-read
+	sdmmc-init
+	sdmmc-start
+	buf 0 1 sdmmc-read-blocks if ." read failed" then
+;
