@@ -11,6 +11,7 @@ import sys
 parser = argparse.ArgumentParser()
 parser.add_argument("file", metavar="FILE", help="file to send")
 parser.add_argument("-I", "--include-path", metavar="DIR", action="append", default=[".", ".."], help="append directory to include paths")
+parser.add_argument("-o", "--output-path", metavar="STRING", default=".", help="output file path")
 args = parser.parse_args()
 
 errors = 0
@@ -36,7 +37,7 @@ def process_file(parent_fname, parent_lineno, input_filename, outfile):
             fpath = next(paths)
         except StopIteration:
             raise FileNotFoundException(input_filename)
-
+        sys.stderr.write(f"*** Uploading {fpath} ***\n")
         with open(fpath, 'r') as infile:
             for line in infile:
                 lineno += 1
@@ -81,7 +82,9 @@ def process_file(parent_fname, parent_lineno, input_filename, outfile):
         sys.exit(1)
 
 
-with open('upload.fs', 'w') as outfile:
+ofn = f"{args.output_path}/upload.fs"
+sys.stderr.write(f"*** output to {ofn} ***\n")
+with open(ofn, 'w') as outfile:
     n = process_file(None, 0, args.file, outfile)
     sys.stderr.write(f"*** sent {n} bytes\n")
 

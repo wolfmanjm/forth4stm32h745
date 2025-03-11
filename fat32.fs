@@ -120,7 +120,7 @@ $1C constant DIR_FileSize
         fat32-rootdir i + sd-read drop
         16 0 do
             i dirnameadr dup c@ 0= if drop unloop unloop exit then
-            swap dir.
+            dir.
         loop
     loop
 ;
