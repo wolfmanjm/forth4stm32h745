@@ -1,5 +1,5 @@
-forgetram
-compiletoflash
+\ forgetram
+\ compiletoflash
 
 \ Allocate four 8 bit indicies and two 256 byte ring buffers
 here 256 2* cell+ buffer: swd 0 swd !
@@ -42,11 +42,11 @@ swd cell+ dup constant swd-rx
 	['] serial-emit? hook-emit? !
 	['] serial-emit hook-emit ! ;
 
-\: init ( -- )
-\	swd-init
-\	." The swd buffer address is: " swd hex. cr
-\	swd-console ;
+: init ( -- )
+	swd-init
+	." The swd buffer address is: " swd hex. cr
+	swd-console ;
 
-\reset
+\ reset
 
-compiletoram
+\ compiletoram

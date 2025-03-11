@@ -54,7 +54,7 @@ def process_file(parent_fname, parent_lineno, input_filename, outfile):
                     sys.stderr.write(f"** Warning: compiletoram stripped from file {fpath}\n")
                     continue
 
-                elif line.strip().startswith('#require '):
+                elif line.strip().startswith('#require ') or line.strip().startswith('#include '):
                     fn = line.strip().split(' ', 1)[1]
                     if fn not in included:
                         sys.stderr.write(f"*** Including {fn} ***\n")

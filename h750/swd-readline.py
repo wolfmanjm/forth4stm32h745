@@ -29,7 +29,7 @@ def sendchar(ch):
 def run(cmd):
     global process
 
-    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False, universal_newlines=True, bufsize=0) as p:
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False, universal_newlines=True, bufsize=0, encoding='utf-8', errors='replace') as p:
         process = p
 
         while True:
