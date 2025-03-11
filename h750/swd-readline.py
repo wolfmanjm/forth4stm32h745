@@ -29,17 +29,16 @@ def sendchar(ch):
 def run(cmd):
     global process
 
-    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False, universal_newlines=True, bufsize=0, encoding='utf-8', errors='replace') as p:
+    # stdout and stderr go straight to the terminal, but we pipe stdin so we can send commands
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=None, stderr=None, shell=False, universal_newlines=True, bufsize=0, encoding='utf-8', errors='replace') as p:
         process = p
-
-        while True:
-            s = p.stdout.readline()
-            sys.stdout.write(s)
-            sys.stdout.flush()
+        p.wait()
 
     print('command complete')
 
 
+# tab completion for forth words here
+# we could add all known words, or just have a file with common words we want easy access to.
 def completer(text, state):
     # TODO read in a list of common forth words here
     options = [word for word in ["words", "compiletoram", "dup", "swap"] if word.startswith(text)]
@@ -49,6 +48,7 @@ def completer(text, state):
 
 
 def main():
+    global process
     try:
         readline.read_history_file(history_file)
         readline.set_history_length(1000)
@@ -69,11 +69,13 @@ def main():
             write2proc(line)
         except EOFError:
             sendchar("\x04")
+            process.kill()
             break  # Handle Ctrl+D for exit
         except KeyboardInterrupt:
             sendchar("\x03")
 
     print("Goodbye!")
+    t.join()
 
 
 atexit.register(readline.write_history_file, history_file)
