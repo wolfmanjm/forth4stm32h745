@@ -9,6 +9,9 @@ import sys
 import atexit
 import threading
 
+# set this to true to clear the line you just typed, as it is echoed by mecrisp anyway
+clear_line = True
+
 history_file = ".swdhistory"
 
 process = None
@@ -47,6 +50,13 @@ def completer(text, state):
     return None
 
 
+def delete_last_line():
+    # cursor up one line
+    sys.stdout.write('\x1b[1A')
+    # delete last line
+    sys.stdout.write('\x1b[2K')
+
+
 def main():
     global process
     try:
@@ -66,6 +76,8 @@ def main():
     while True:
         try:
             line = input()
+            if len(line) > 0 and clear_line:
+                delete_last_line()
             write2proc(line)
         except EOFError:
             sendchar("\x04")
@@ -82,3 +94,37 @@ atexit.register(readline.write_history_file, history_file)
 
 if __name__ == '__main__':
     main()
+
+'''
+This Python script provides a frontend for interacting with the `swd2` command-line tool. It incorporates features like line editing, command history,
+and tab completion for specific Forth words. Here's a summary of the code:
+
+1. **Imports**: The script imports several modules including `subprocess`, `selectors`, `os`, `time`, `readline`, `sys`, `atexit`, and `threading`.
+
+2. **Global Variables**:
+   - `history_file`: Specifies the file to store command history.
+   - `process`: Holds a reference to the subprocess running `swd2`.
+
+3. **Functions**:
+   - `write2proc(line)`: Sends a line of input to the `swd2` process's standard input and flushes it.
+   - `sendchar(ch)`: Sends a single character to the `swd2` process's standard input and flushes it.
+   - `run(cmd)`: Starts a subprocess with the given command, waits for it to complete, and prints 'command complete' when done.
+   - `completer(text, state)`: Provides tab completion for a list of predefined Forth words.
+
+4. **Main Function**:
+   - Loads command history from `history_file` if it exists.
+   - Sets up the completer function for readline to provide tab completion.
+   - Starts the `swd2` process in a separate thread so that the main program can continue running and handle user input.
+   - Enters an infinite loop where it reads lines of input from the user, sends them to the `swd2` process, and handles `EOFError` (Ctrl+D) or
+`KeyboardInterrupt` (Ctrl+C).
+   - Registers a function to save command history when the program exits.
+
+5. **Exit Handling**:
+   - Uses `atexit.register` to ensure that the command history is written to `history_file` when the script terminates.
+
+6. **Execution**:
+   - The `main()` function is called if the script is executed as the main module, starting the interaction with the `swd2` tool.
+
+This script enhances the user experience by providing a more interactive and convenient way to use the `swd2` command-line tool through features like
+command history and tab completion.
+'''

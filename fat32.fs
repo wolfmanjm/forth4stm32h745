@@ -1,4 +1,4 @@
-\ #require sd.fs
+#require sd.fs
 #require fat-directory-string.fs
 
 $b constant _SectSiz
@@ -143,7 +143,7 @@ $1C constant DIR_FileSize
             rot 512 - dup           \ how many bytes left
             0 >= if 512 else dup negate then
             sd-buf swap type
-            dup 0 <= if 2drop drop unloop exit then
+            dup 0 <= if 2drop unloop exit then
             -rot
         loop
         drop                            \ -- filesize cluster#
