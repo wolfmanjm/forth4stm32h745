@@ -6,10 +6,10 @@
 \ PC12    ------> SDMMC1_CK
 \ PD2     ------> SDMMC1_CMD
 
-#require ../lib_registers.fs
+#require lib_registers.fs
 #require sdmmc1_defs.fs
-#require ../cycles.fs
-#require ../dump.txt
+#require cycles.fs
+#require dump.txt
 
 12 bit constant CPSM_EN
 : sdmmc-send-cmd ( respose-type cmd arg -- )

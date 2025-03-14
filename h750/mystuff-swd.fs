@@ -11,3 +11,4 @@
 : init
 	init-cycles
 ;
+init-cycles

@@ -1,4 +1,4 @@
-#require sd.fs
+#require sdmmc.fs
 #require fat-directory-string.fs
 
 $b constant _SectSiz
@@ -83,7 +83,7 @@ $1C constant DIR_FileSize
 \ accumulate the long file name for the next actual directory entry
 13 buffer: fat32_lfn_part
 : fat32-handle-lfn ( diradr -- )
-    dup DIR_Attr + c@ $0F <> if exit then
+    dup DIR_Attr + c@ $0F <> if drop ." NOT LFN ENTRY" exit then
     dup c@ $3F and 1- swap  \ sequence number needed later
 
     \ first 5 16 bit characters 1:10
@@ -110,7 +110,7 @@ $1C constant DIR_FileSize
     dup DIR_FstClusHi + h@ 16 lshift over DIR_FstClusLo + h@ or space ." clust:" .
     dup DIR_FileSize + @ space ." Size:" .
     DIR_Attr + c@ space ." Attr: " hex.
-    fat32_lfn @ if ." LFN: " fat32_lfn type-zt fat32_lfn 256 0 fill then
+    fat32_lfn c@ if ." LFN: " fat32_lfn type-zt fat32_lfn 256 0 fill then
 ;
 
 \ Calculate the address of the next entry n DIR_Name in the buffer, presumes the directory sector has been read
@@ -201,4 +201,8 @@ $1C constant DIR_FileSize
     ." root directory loaded"
 
     \ dirs.
+;
+
+: dump-rd
+	3 0 do fat32-rootdir i + sd-read sdbuf. loop
 ;

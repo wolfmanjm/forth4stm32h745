@@ -1,7 +1,7 @@
 compiletoflash
 
 #include ../f401cc/words4.fs
-#include ../f401cc/dictionary-tools.txt
+\ #include ../f401cc/dictionary-tools.txt
 #include ../f401cc/utils.fs
 #include ../f401cc/fixpt-math-lib.fs
 #include cycles.fs
