@@ -172,14 +172,10 @@ $1C constant DIR_FileSize
     -1
 ;
 
-12 buffer: filename
 11 buffer: fatfilename
-: prompt-file
-    ." enter filename > " filename 12 accept dup if filename swap fatfilename fat-filename else fatfilename c! then
-;
 
 : cat
-    prompt-file
+    token ?dup if fatfilename fat-filename else drop ." no file name" exit then
     fatfilename c@ 0= if exit then
     ." getting file: " fatfilename 11 type cr
     fat32-rootdir sd-read drop

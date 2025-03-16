@@ -261,6 +261,6 @@ $001f h><, $0101 h><, $1e00 h><,
 $0019 h><, $1d17 h><, $1200 h><,
 $003c h><, $3c3c h><, $3c00 h><,
 
-\ this also terminates trhe above create properly
+\ this also terminates the above create properly
 : dump-font 128 0 do 5x7FONT i + c@ hex. i 8 mod 0= if cr then loop ;
 

@@ -1,7 +1,6 @@
 \ gpio-simple.fs
 
-#require ../lib_registers.fs
-#require ../cycles.fs
+#require lib_registers.fs
 
 : setbit 1 swap lshift ;  \ Calculates the value for bit 0 (LSB) to bit 31 (MSB)
 
@@ -56,28 +55,30 @@
 ;
 
 \ define builtin pins
-PORTE 3 pin led
-PORTC 13 pin switch1
+\ PORTE 3 pin led
+\ PORTC 13 pin switch1
 
-: bsp-init
-	PORTE enable-port
-	PORTC enable-port
-	led output
-	switch1 input
-;
+\ : bsp-init
+\ 	PORTE enable-port
+\ 	PORTC enable-port
+\ 	led output
+\ 	switch1 input
+\ ;
 
-0 variable cnt
-: gpio-test
-	init-cycles
-	bsp-init
-	begin
-		$04 cnt bit@ led set
+\ #require cycles.fs
 
-		200 ms
+\ 0 variable cnt
+\ : gpio-test
+\ 	init-cycles
+\ 	bsp-init
+\ 	begin
+\ 		$04 cnt bit@ led set
 
-		1 cnt +!
+\ 		200 ms
 
-		switch1 set? if ." button pressed" exit then
-		key?
-	until
-;
+\ 		1 cnt +!
+
+\ 		switch1 set? if ." button pressed" exit then
+\ 		key?
+\ 	until
+\ ;

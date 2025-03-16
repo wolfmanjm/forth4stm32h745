@@ -8,7 +8,7 @@
 | PB13 | PB12 | 1   | gnd  | gnd   |
 | PB15 | PB14 | 2   | 3v3  | 5v    |
 | PD9  | PD8  | 3   | PB10 | PB11  |
-| PD11 | PD10 | 4   | PB14 | PE15  |
+| PD11 | PD10 | 4   | PE14 | PE15  |
 | PD13 | PD12 | 5   | PE12 | PE13  |
 | PD15 | PD14 | 6   | PE10 | PE11  |
 | PC7  | PC6  | 7   | PE8  | PE9   |
@@ -48,6 +48,13 @@ SPI1 flash
 * PD7 MOSI
 * PB3 CLK
 * PD6 CS
+
+SPI2 LCD
+----------
+* PB12 CS
+* PB13 CLK
+* PB14 MISO
+* PB15 MOSI
 
 SDMMC1 GPIO Configuration
 -------------------------
