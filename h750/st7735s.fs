@@ -58,21 +58,16 @@ $e0 constant ST7735_GMCTRP1    \ Gamma '+'Polarity Correction Characteristics Se
 $e1 constant ST7735_GMCTRN1    \ Gamma '-'Polarity Correction Characteristics Setting
 $fc constant ST7735_GCV        \ Gate Pump Clock Frequency Variable
 
-128  constant ST7735_defWIDTH
+128 constant ST7735_defWIDTH
 160 constant ST7735_defHEIGHT
 2   constant ST7735_defXSTART
 1   constant ST7735_defYSTART
-ST7735_defWIDTH ST7735_defHEIGHT * constant ST7735_SCREEN_SIZE
 
-ST7735_defWIDTH 2+  variable ST7735_WIDTH
-ST7735_defHEIGHT 1+ variable ST7735_HEIGHT
+ST7735_defWIDTH ST7735_defXSTART + variable ST7735_WIDTH
+ST7735_defHEIGHT ST7735_defYSTART + variable ST7735_HEIGHT
 ST7735_defXSTART variable ST7735_XSTART
 ST7735_defYSTART variable ST7735_YSTART
-
-0 variable st7735_xmin
-0 variable st7735_xmax
-0 variable st7735_ymin
-0 variable st7735_ymax
+ST7735_WIDTH @ ST7735_HEIGHT @ * constant ST7735_SCREEN_SIZE
 
 \ Emulate c, which is not available in hardware on some chips.
 0 variable c,collection
@@ -85,6 +80,9 @@ ST7735_defYSTART variable ST7735_YSTART
     then
 ;
 : ecalign ( -- ) c,collection @ if 0 ec, then ;
+
+\ 5X8FONT
+#require font5x8.fs
 
 \ columns: 1 = # of params, 2 = command, 3 .. = params
 create ST7735_INIT_CMD
@@ -111,7 +109,7 @@ create ST7735_INIT_CMD
    17 ec, ST7735_GMCTRN1 ec, $03 ec, $1d ec, $07 ec, $06 ec, $2E ec, $2C ec, $29 ec, $2c ec, $2e ec, $2e ec, $37 ec, $3f ec, $00 ec, $00 ec, $02 ec, $10 ec,
     5 ec,   ST7735_CASET ec, 0 ec, 2 ec, 0 ec, ST7735_WIDTH 1- ec,
     5 ec,   ST7735_RASET ec, 0 ec, 1 ec, 0 ec, ST7735_HEIGHT 1- ec,
-    \ 1 ec,   ST7735_INVON ec,               \ display inversion on/off
+    \ 1 ec,   ST7735_INVON ec,             \ display inversion on/off
     1 ec,  ST7735_IDMOFF ec,               \ idle mode off
     1 ec,   ST7735_NORON ec,               \ normal display mode on
     1 ec,  ST7735_DISPON ec,               \ recover from display off, output from frame mem enabled
@@ -153,15 +151,7 @@ PORTB 12 pin ST7735_CS
     pin-cs-high
 ;
 
-: st7735-reset-window
-    ST7735_WIDTH 1- st7735_xmin !
-    0 st7735_xmax !
-    ST7735_HEIGHT 1- st7735_ymin !
-    0 st7735_ymax !
-;
-
 : st7735-init-commands
-    st7735-reset-window
     ST7735_INIT_CMD
     begin
         dup c@ over 1+ c@                    \ -- addr n# cmd
@@ -206,34 +196,35 @@ PORTB 12 pin ST7735_CS
 \ 0, 90, 180, 270
 : st7735-rotation ( rotation -- )
     case
-        90 of %11000000
-            ST7735_defXSTART ST7735_WIDTH !
-            ST7735_defHEIGHT ST7735_HEIGHT !
-            ST7735_defWIDTH  ST7735_XSTART !
-            ST7735_defYSTART ST7735_YSTART !
+        90 of $60
+                ST7735_defWIDTH ST7735_defXSTART + ST7735_HEIGHT !
+                ST7735_defHEIGHT ST7735_defYSTART + ST7735_WIDTH !
             endof
-        180 of %10100000
-            ST7735_defWIDTH ST7735_WIDTH !
-            ST7735_defHEIGHT ST7735_HEIGHT !
-            ST7735_defXSTART  ST7735_XSTART !
-            ST7735_defYSTART ST7735_YSTART !
+        180 of $C0
+                ST7735_defWIDTH ST7735_defXSTART + ST7735_WIDTH !
+                ST7735_defHEIGHT ST7735_defYSTART + ST7735_HEIGHT !
+             endof
+        270 of $A0
+                ST7735_defWIDTH ST7735_defXSTART + ST7735_HEIGHT !
+                ST7735_defHEIGHT ST7735_defYSTART + ST7735_WIDTH !
             endof
-        270 of %01000000
-            ST7735_defHEIGHT ST7735_WIDTH !
-            ST7735_defWIDTH  ST7735_HEIGHT !
-            ST7735_defYSTART ST7735_XSTART !
-            ST7735_defXSTART ST7735_YSTART !
-            endof
-            \ 0 and default
-            %01100000
-            ST7735_defWIDTH ST7735_WIDTH !
-            ST7735_defHEIGHT ST7735_HEIGHT !
-            ST7735_defXSTART  ST7735_XSTART !
-            ST7735_defYSTART ST7735_YSTART !
+
+        \ 0 and default
+        $00
+        ST7735_defWIDTH ST7735_defXSTART + ST7735_WIDTH !
+        ST7735_defHEIGHT ST7735_defYSTART + ST7735_HEIGHT !
     endcase
 
     ST7735_MADCTL st7735-write-cmd
     1 st7735-write-datan
+;
+
+\ clamp x between low and high
+: lcd-clamp ( x low high -- nx )
+    dup 3 pick < if -rot 2drop exit then
+    drop
+    dup 2 pick > if nip exit then
+    drop
 ;
 
 \ %rrrrrggg gggbbbbb
@@ -243,22 +234,75 @@ PORTB 12 pin ST7735_CS
 ;
 
 4 buffer: data4-buf
-: >data4-buf ( d0 d1 d2 d3 -- )
-    swap 2swap swap 4 0 do data4-buf i + c! loop
+: >data4-buf ( d # -- ) data4-buf + c! ;
+
+: st7735-set-window-location ( xs xe ys ye -- )
+    ST7735_CASET st7735-write-cmd
+    2swap swap                                      \ -- ys ye xe xs
+    0 0 >data4-buf ST7735_XSTART @ + 1 >data4-buf
+    0 2 >data4-buf ST7735_XSTART @ + 1- 3 >data4-buf
+    data4-buf 4 st7735-write-datan
+                                                    \ -- ys ye
+    ST7735_RASET st7735-write-cmd
+    swap
+    0 0 >data4-buf ST7735_YSTART @ + 1 >data4-buf
+    0 2 >data4-buf ST7735_YSTART @ + 1- 3 >data4-buf
     data4-buf 4 st7735-write-datan
 ;
 
 : st7735-clearscreen ( r g b -- )
     st7735-rgb>565
-    ST7735_CASET st7735-write-cmd
-    ST7735_XSTART @ ST7735_XSTART @ ST7735_XSTART @ ST7735_XSTART @ ST7735_WIDTH @ + 1- >data4-buf
-    ST7735_RASET st7735-write-cmd
-    ST7735_YSTART @ ST7735_YSTART @ ST7735_YSTART @ ST7735_YSTART @ ST7735_HEIGHT @ + 1- >data4-buf
+    0 ST7735_WIDTH @ 0 ST7735_HEIGHT @ st7735-set-window-location
     ST7735_RAMWR st7735-write-cmd ST7735_SCREEN_SIZE st7735-write-data16n
 ;
 
+: st7735-fillrect ( xs xe ys ye r g b -- )
+    st7735-rgb>565      \ xs xe ys ye rgb
+    4 -roll             \ rgb xs xe ys ye
+    2over swap - 1+     \ rgb xs xe ys ye xsize
+    4 -roll             \ rgb xsize xs xe ys ye
+    2dup swap - 1+      \ rgb xsize xs xe ys ye ysize
+    5 roll * 4 -roll    \ rgb ysize*xsize xs xe ys ye
+    st7735-set-window-location
+    ST7735_RAMWR st7735-write-cmd st7735-write-data16n
+;
 
-: st7735-test
+0 variable current_color
+: set-color ( r g b -- ) st7735-rgb>565 current_color ! ;
+
+: h<> ( h -- h ) dup $FF and 8 lshift swap 8 rshift or ;
+\ 5 8s * 2*
+80 buffer: char_cell_buf
+\ convert the 5x8 font into a 5x8 cell of rgb of current_color
+: char>rgb ( c index -- )
+    8 0 do
+        over
+        i rshift $01 and
+        if
+            current_color @ h<> over 2* char_cell_buf + 10 i * + h!
+        then
+    loop
+    2drop
+;
+
+: st7735-char ( c x y -- )
+    over 5 + swap                   \ -- c xs xe y
+    dup 8 +                         \ -- c xs xe ys ye
+    st7735-set-window-location
+    \ clear character cell
+    char_cell_buf 80 0 fill
+    5 *                             \ char index
+    5 0 do                          \ 5 columns of pixels
+        dup i + 5x8FONT + c@        \ fetch column from font
+        i char>rgb
+    loop
+    drop
+
+    ST7735_RAMWR st7735-write-cmd
+    char_cell_buf 5 8 * 2* st7735-write-datan
+;
+
+: st7735-test1
     st7735-init
 
     begin
@@ -268,4 +312,46 @@ PORTB 12 pin ST7735_CS
         0 255 0 st7735-clearscreen 1000 ms
         0 0 255 st7735-clearscreen 1000 ms
     key? until
+;
+
+: st7735-test2
+    st7735-init
+    0 0 0 st7735-clearscreen
+    128 0 do
+        0 i + 8 i +  0 i + 8 i + 0 0 255 st7735-fillrect
+        100 ms
+        0 i + 8 i +  0 i + 8 i + 0 0 0 st7735-fillrect
+    8 +loop
+;
+
+: st7735-test3
+    st7735-init
+    255 0 0 set-color
+    0 0 0 st7735-clearscreen
+    10 0 do
+        $30 i + 6 i * 0 st7735-char
+    loop
+    0 255 0 set-color
+    20 0 do
+        $41 i + 6 i * 10 st7735-char
+    loop
+    0 0 255 set-color
+    20 0 do
+        $41 20 + i + 6 i * 20 st7735-char
+    loop
+;
+
+0 variable y
+0 variable x
+: st7735-test4
+    st7735-init
+    0 y !
+    0 x !
+    255 255 255 set-color
+    0 0 0 st7735-clearscreen
+    255 0 do
+        $00 i + x @ y @ st7735-char
+        6 x +!
+        i 1+ 20 mod 0= if 10 y +! 0 x ! then
+    loop
 ;
