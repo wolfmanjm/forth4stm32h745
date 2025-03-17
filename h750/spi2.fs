@@ -206,16 +206,23 @@ $11 constant SPI_MODE3
     spi2-close-transfer
 ;
 
-\ NOTE these can be optimized to do multi byte transfers
 
 \ buffer based i/o
 : spi2-write ( addr n -- errflg )
+    false spi2-enable
+    spi2-2lines-tx
+    dup spi2-set-transfer-size    \ set transfer size to n
+    true spi2-enable
+    spi2-cstart
+
     0 do
     	dup i + c@
-    	spi2-write1 if drop true unloop exit then
+    	_spi2!
     loop
     drop
-    false
+
+    spi2-waiteot
+    spi2-close-transfer
 ;
 
 : spi2-read ( addr n -- errflg )
@@ -225,6 +232,25 @@ $11 constant SPI_MODE3
     	i + c!
     loop
     drop
+;
+
+\ spcial to write n x 16bit data
+: spi2-write16 ( u16 n -- errflg )
+    >r
+    false spi2-enable
+    spi2-2lines-tx
+    r@ 2* spi2-set-transfer-size    \ set transfer size to n*2
+    true spi2-enable
+    spi2-cstart
+    dup $FF and swap 8 rshift    \ lb hb
+    r> 0 do
+        2dup
+        _spi2! _spi2!
+    loop
+    2drop
+
+    spi2-waiteot
+    spi2-close-transfer
 ;
 
 \ #require gpio-simple.fs

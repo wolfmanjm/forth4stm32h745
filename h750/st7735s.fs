@@ -127,27 +127,27 @@ PORTB 12 pin ST7735_CS
 : pin-cs-high  1 ST7735_CS set ;
 : pin-cs-low   0 ST7735_CS set ;
 
+\ swap 16 bit nibbles
+: h<> ( h -- h ) dup $FF and 8 lshift swap 8 rshift or ;
+
 : st7735-write-cmd ( cmd -- )
     pin-dc-low
     pin-cs-low
-    spi2-write1 drop
+    spi2-write1 if ." error in write-cmd" then
     pin-cs-high
 ;
 
 : st7735-write-datan ( buf n -- )
     pin-dc-high
     pin-cs-low
-    spi2-write drop
+    spi2-write if ." error in write-datan" then
     pin-cs-high
 ;
 
 : st7735-write-data16n ( d16 n -- )
     pin-dc-high
     pin-cs-low
-    swap                     \ n d16
-    dup $FF and swap 8 rshift rot \ lb hb n
-    0 do 2dup spi2-write1 drop spi2-write1 drop loop
-    2drop
+    spi2-write16 if ." error in write-data16n" then
     pin-cs-high
 ;
 
@@ -220,11 +220,18 @@ PORTB 12 pin ST7735_CS
 ;
 
 \ clamp x between low and high
-: lcd-clamp ( x low high -- nx )
+: clamp ( x low high -- nx )
     dup 3 pick < if -rot 2drop exit then
     drop
     dup 2 pick > if nip exit then
     drop
+;
+
+: clamp-to-window-size ( xs xe ys ye -- xs xe ys ye )
+    0 ST7735_HEIGHT @ clamp 3 -roll
+    0 ST7735_HEIGHT @ clamp 3 -roll
+    0 ST7735_WIDTH @ clamp 3 -roll
+    0 ST7735_WIDTH @ clamp 3 -roll
 ;
 
 \ %rrrrrggg gggbbbbb
@@ -250,6 +257,7 @@ PORTB 12 pin ST7735_CS
     data4-buf 4 st7735-write-datan
 ;
 
+\ takes ~20 ms
 : st7735-clearscreen ( r g b -- )
     st7735-rgb>565
     0 ST7735_WIDTH @ 0 ST7735_HEIGHT @ st7735-set-window-location
@@ -259,6 +267,7 @@ PORTB 12 pin ST7735_CS
 : st7735-fillrect ( xs xe ys ye r g b -- )
     st7735-rgb>565      \ xs xe ys ye rgb
     4 -roll             \ rgb xs xe ys ye
+    clamp-to-window-size
     2over swap - 1+     \ rgb xs xe ys ye xsize
     4 -roll             \ rgb xsize xs xe ys ye
     2dup swap - 1+      \ rgb xsize xs xe ys ye ysize
@@ -270,7 +279,6 @@ PORTB 12 pin ST7735_CS
 0 variable current_color
 : set-color ( r g b -- ) st7735-rgb>565 current_color ! ;
 
-: h<> ( h -- h ) dup $FF and 8 lshift swap 8 rshift or ;
 \ 5 8s * 2*
 80 buffer: char_cell_buf
 \ convert the 5x8 font into a 5x8 cell of rgb of current_color
@@ -288,6 +296,7 @@ PORTB 12 pin ST7735_CS
 : st7735-char ( c x y -- )
     over 5 + swap                   \ -- c xs xe y
     dup 8 +                         \ -- c xs xe ys ye
+    \ clamp-to-window-size
     st7735-set-window-location
     \ clear character cell
     char_cell_buf 80 0 fill
@@ -302,11 +311,30 @@ PORTB 12 pin ST7735_CS
     char_cell_buf 5 8 * 2* st7735-write-datan
 ;
 
+: st7735-str ( saddr n x y -- )
+    2swap                               \ -- x y saddr n
+    0 do                                \ -- x y saddr
+        dup i + c@                      \ -- x y saddr c
+        2over st7735-char               \ -- x y saddr
+        rot 6 + -rot                    \ increment the col
+    loop
+    2drop drop
+;
+
+: n>str s>d TUCK DABS <#  #S ROT SIGN  #> ;
+: st7735-printn ( x y n -- ) n>str 2swap st7735-str ;
+
+: rowcol>xy ( row col -- x y ) 6 * swap 10 * swap ;
+
 : st7735-test1
     st7735-init
 
     begin
-        0 0 0 st7735-clearscreen 1000 ms
+        cycles
+        0 0 0 st7735-clearscreen
+        cycles
+        swap - ." took " 400 / . ." us" cr
+        1000 ms
         255 255 255 st7735-clearscreen 1000 ms
         255 0 0 st7735-clearscreen 1000 ms
         0 255 0 st7735-clearscreen 1000 ms
@@ -319,26 +347,23 @@ PORTB 12 pin ST7735_CS
     0 0 0 st7735-clearscreen
     128 0 do
         0 i + 8 i +  0 i + 8 i + 0 0 255 st7735-fillrect
-        100 ms
+        50 ms
         0 i + 8 i +  0 i + 8 i + 0 0 0 st7735-fillrect
     8 +loop
 ;
 
 : st7735-test3
     st7735-init
-    255 0 0 set-color
     0 0 0 st7735-clearscreen
-    10 0 do
-        $30 i + 6 i * 0 st7735-char
-    loop
+    255 0 0 set-color
+    s" This is RED string" 0 0 st7735-str
     0 255 0 set-color
-    20 0 do
-        $41 i + 6 i * 10 st7735-char
-    loop
+    s" This is GREEN string" 0 10 st7735-str
     0 0 255 set-color
-    20 0 do
-        $41 20 + i + 6 i * 20 st7735-char
-    loop
+    s" This is BLUE string" 0 20 st7735-str
+    255 255 255 set-color
+    0 30 1234 st7735-printn
+    30 30 5678 st7735-printn
 ;
 
 0 variable y
