@@ -130,6 +130,9 @@ PORTB 12 pin ST7735_CS
 \ swap 16 bit nibbles
 : h<> ( h -- h ) dup $FF and 8 lshift swap 8 rshift or ;
 
+\ swap 32 bit nibbles
+: <> ( d -- d ) dup $FFFF and 16 lshift swap 16 rshift or ;
+
 : st7735-write-cmd ( cmd -- )
     pin-dc-low
     pin-cs-low
@@ -240,6 +243,13 @@ PORTB 12 pin ST7735_CS
     rot $F8 and 8 lshift rot $FC and 3 lshift or swap 3 rshift or
 ;
 
+\ bkcolor|fgcolor
+0 variable current_color
+: set-color ( r g b -- ) st7735-rgb>565 $0000FFFF and current_color h! ;
+: set-bgcolor ( r g b -- ) st7735-rgb>565 16 lshift current_color @ $0000FFFF and or current_color ! ;
+: fg-color current_color @ $FFFF and ;
+: bg-color current_color @ 16 rshift ;
+
 4 buffer: data4-buf
 : >data4-buf ( d # -- ) data4-buf + c! ;
 
@@ -264,20 +274,23 @@ PORTB 12 pin ST7735_CS
     ST7735_RAMWR st7735-write-cmd ST7735_SCREEN_SIZE st7735-write-data16n
 ;
 
-: st7735-fillrect ( xs xe ys ye r g b -- )
-    st7735-rgb>565      \ xs xe ys ye rgb
-    4 -roll             \ rgb xs xe ys ye
-    clamp-to-window-size
-    2over swap - 1+     \ rgb xs xe ys ye xsize
-    4 -roll             \ rgb xsize xs xe ys ye
-    2dup swap - 1+      \ rgb xsize xs xe ys ye ysize
-    5 roll * 4 -roll    \ rgb ysize*xsize xs xe ys ye
-    st7735-set-window-location
-    ST7735_RAMWR st7735-write-cmd st7735-write-data16n
+\ convert from a rectangle format to window format
+: st7735-rectangle ( x0 y0 width height -- xs xe ys ye )
+    3 roll dup 3 roll +   \ -- y0 height x0 xe
+    2swap over +            \ -- x0 xe y0 ye
 ;
 
-0 variable current_color
-: set-color ( r g b -- ) st7735-rgb>565 current_color ! ;
+\ fill rect with fg-color
+: st7735-fillrect ( xs xe ys ye -- )
+    clamp-to-window-size    \ xs xe ys ye
+    2over swap - 1+         \ xs xe ys ye xsize
+    4 -roll                 \ xsize xs xe ys ye
+    2dup swap - 1+          \ xsize xs xe ys ye ysize
+    5 roll * 4 -roll            \ ysize*xsize xs xe ys ye
+    st7735-set-window-location  \ ysize*xsize
+    ST7735_RAMWR st7735-write-cmd
+    fg-color swap st7735-write-data16n
+;
 
 \ 5 8s * 2*
 80 buffer: char_cell_buf
@@ -286,9 +299,8 @@ PORTB 12 pin ST7735_CS
     8 0 do
         over
         i rshift $01 and
-        if
-            current_color @ h<> over 2* char_cell_buf + 10 i * + h!
-        then
+        if fg-color else bg-color then
+        h<> over 2* char_cell_buf + 10 i * + h!
     loop
     2drop
 ;
@@ -346,15 +358,19 @@ PORTB 12 pin ST7735_CS
     st7735-init
     0 0 0 st7735-clearscreen
     128 0 do
-        0 i + 8 i +  0 i + 8 i + 0 0 255 st7735-fillrect
+        0 0 255 set-color
+        0 i + 8 i +  0 i + 8 i + st7735-fillrect
         50 ms
-        0 i + 8 i +  0 i + 8 i + 0 0 0 st7735-fillrect
+        \ clear it but use a different way of specifying the rectangle
+        0 0 0 set-color
+        0 i + 0 i + 8 8 st7735-rectangle st7735-fillrect
     8 +loop
 ;
 
 : st7735-test3
     st7735-init
     0 0 0 st7735-clearscreen
+    0 0 0 set-bgcolor
     255 0 0 set-color
     s" This is RED string" 0 0 st7735-str
     0 255 0 set-color
@@ -364,6 +380,9 @@ PORTB 12 pin ST7735_CS
     255 255 255 set-color
     0 30 1234 st7735-printn
     30 30 5678 st7735-printn
+    255 0 0 set-color
+    255 255 0 set-bgcolor
+    s" This is RED string" 0 40 st7735-str
 ;
 
 0 variable y
