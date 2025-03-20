@@ -69,8 +69,35 @@ ST7735_defXSTART variable ST7735_XSTART
 ST7735_defYSTART variable ST7735_YSTART
 ST7735_WIDTH @ ST7735_HEIGHT @ * constant ST7735_SCREEN_SIZE
 
-\ big font
+: ec, c, ;
+: ecalign ;
+
 #require font20.fs
+#require font16.fs
+#require font8.fs
+
+Font16 variable current_font
+: set-font ( font_address -- ) current_font ! ;
+: font-width current_font @ c@ ;
+: font-height current_font @ 1+ c@ ;
+: font-stride font-width 1- 8 / 1+ ;
+: font-data ( char -- addr )        \ returns the address of the start of the font data
+    $20 - dup 0< if drop $20 then   \ starts at space $20
+    font-stride *
+    font-height *
+    current_font @ 2+ +
+;
+: font-row ( fontaddr row -- 32bit left aligned pixels )
+    font-stride * +         \ address of this row of font pixels
+                            \ fetch 3 bytes as that is the maximum we will see in the current fonts (upto 24)
+    dup c@                  \ -- addr b1
+    over 1+ c@              \ -- addr b1 b2
+    rot 2+ c@               \ -- b1 b2 b3
+    8 lshift -rot           \ -- b3<<8 b1 b2
+    16 lshift -rot          \ -- b2<<16 b3<<8 b1
+    24 lshift -rot          \ -- b1<<24 b2<<16 b3<<8
+    or or                   \ -- b1b2b300
+;
 
 \ columns: 1 = # of params, 2 = command, 3 .. = params
 create ST7735_INIT_CMD
@@ -119,7 +146,7 @@ PORTB 12 pin ST7735_CS
 : h<> ( h -- h ) dup $FF and 8 lshift swap 8 rshift or ;
 
 \ swap 32 bit nibbles
-: <> ( d -- d ) dup $FFFF and 16 lshift swap 16 rshift or ;
+: <> ( d -- d ) dup $FFFF and h<> 16 lshift swap 16 rshift h<> or ;
 
 : st7735-write-cmd ( cmd -- )
     pin-dc-low
@@ -280,38 +307,41 @@ PORTB 12 pin ST7735_CS
     fg-color swap st7735-write-data16n
 ;
 
-\ Font20_w * Font20_h * 2
-Font20_w Font20_h * 2* constant CHAR_CELL_BUF_SIZE
-CHAR_CELL_BUF_SIZE buffer: char_cell_buf
+\ max-font-width * max-font-height * 2
+: char-cell-buf-size font-width font-height * 2* ;
+
+\ NOTE this is currently the maximum size for Font24
+17 24 * 2* constant MAX_CHAR_CELL_BUF_SIZE
+MAX_CHAR_CELL_BUF_SIZE buffer: char_cell_buf
 \ convert the font into a cell of rgb of the fg_color
 \ convert the row of pixels (x) into rgb starting at caddr
-: charrow>rgb ( data row -- )
+\ the bits are left aligned within the word but the msb is never set
+: charrow>rgb ( data32 row -- )
     swap
-    14 0 do                                             \ process 14 bits within that half word skip msb and lsb
-        dup i 1+ lshift $8000 and
+    font-width 0 do                                     \ process width bits within that word
+        dup i 1+ lshift $80000000 and                   \ skip msb
         if fg-color else bg-color then h<>              \ -- row data rgb
-        2 pick Font20_w * 2* char_cell_buf + i 2* + h!
+        2 pick font-width * 2* char_cell_buf + i 2* + h!
     loop
     2drop
 ;
 
 : st7735-char ( c x y -- )
-    over Font20_w + swap            \ -- c xs xe y
-    dup Font20_h +                  \ -- c xs xe ys ye
+    over font-width + swap            \ -- c xs xe y
+    dup font-height +                  \ -- c xs xe ys ye
     \ clamp-to-window-size
     st7735-set-window-location
     \ clear character cell
-    char_cell_buf CHAR_CELL_BUF_SIZE 0 fill
-    $20 -                               \ starts at space $20
-    Font20_bw * Font20_bh * FONT20 +    \ address of pixel data
-    Font20_h 0 do                       \ 20 rows of pixels
-        dup i Font20_bw * + h@ h<>      \ row pixel data
-        i charrow>rgb                   \ convert the row into rgb
+    char_cell_buf char-cell-buf-size 0 fill
+    font-data                                   \ address of start of pixel data that is left aligned in a 32bit word
+    font-height 0 do                            \ height rows of pixels
+        dup i font-row                          \ row pixel data we fetch 32 bits but only need some of them so they are left aligned
+        i charrow>rgb                           \ convert the row into rgb
     loop
     drop
 
     ST7735_RAMWR st7735-write-cmd
-    char_cell_buf CHAR_CELL_BUF_SIZE st7735-write-datan
+    char_cell_buf char-cell-buf-size st7735-write-datan
 ;
 
 : st7735-str ( saddr n x y -- )
@@ -319,7 +349,7 @@ CHAR_CELL_BUF_SIZE buffer: char_cell_buf
     0 do                                \ -- x y saddr
         dup i + c@                      \ -- x y saddr c
         2over st7735-char               \ -- x y saddr
-        rot Font20_w + -rot             \ increment the col
+        rot font-width + -rot           \ increment the col
     loop
     2drop drop
 ;
@@ -327,7 +357,7 @@ CHAR_CELL_BUF_SIZE buffer: char_cell_buf
 : n>str s>d TUCK DABS <#  #S ROT SIGN  #> ;
 : st7735-printn ( x y n -- ) n>str 2swap st7735-str ;
 
-: rowcol>xy ( row col -- x y ) Font20_w * swap Font20_h 2* * swap ;
+: rowcol>xy ( row col -- x y ) font-width * swap font-height 2* * swap ;
 
 : st7735-test1
     st7735-init
@@ -363,39 +393,46 @@ CHAR_CELL_BUF_SIZE buffer: char_cell_buf
     0 0 0 st7735-clearscreen
     0 0 0 set-bgcolor
     255 0 0 set-color
+    \ Font16 set-font
+    cr ." font width: " font-width . ." font height: " font-height . ." font stride: " font-stride . cr
+
     s" RED" 0 0 st7735-str
     0 255 0 set-color
-    s" GREEN" 0 Font20_h st7735-str
+    s" GREEN" 0 font-height st7735-str
     0 0 255 set-color
-    s" BLUE" 0 Font20_h 2* st7735-str
+    s" BLUE" 0 font-height 2* st7735-str
     255 255 255 set-color
-    0 Font20_h 3 * 123456789 st7735-printn
+    0 font-height 3 * 123456789 st7735-printn
     255 0 0 set-color
     255 255 0 set-bgcolor
-    s" YEL=RED" 0 Font20_h 4 * st7735-str
+    s" YEL=RED" 0 font-height 4 * st7735-str
 ;
 
+: chars-per-line ST7735_WIDTH @ font-width / ;
+: lines-per-screen ST7735_HEIGHT @ font-height / ;
 0 variable y
 0 variable x
 : st7735-test4
     st7735-init
-    0 y !
-    0 x !
+    0 y ! 0 x !
     255 255 255 set-color
     0 0 0 set-bgcolor
+
+    \ space - ~
     0 0 0 st7735-clearscreen
-    72 0 do
-        $20 i + x @ y @ st7735-char
-        Font20_w x +!
-        i 1+ 9 mod 0= if Font20_h y +! 0 x ! then
+    95 0 do
+        32 i + x @ y @ st7735-char
+        font-width x +!
+        i 1+ chars-per-line mod 0= if font-height y +! 0 x ! then
+        y @ ST7735_HEIGHT @ >= if 0 y ! key 0 0 0 st7735-clearscreen then
     loop
 ;
 
 : hdump
-    20 0 do
+    font-height 0 do
         cr
-        14 0 do
-            char_cell_buf i 2* + j 28 * + h@ hex.
+        font-width 0 do
+            char_cell_buf i 2* + j font-width 2* * + h@ hex.
         loop
     loop
 ;

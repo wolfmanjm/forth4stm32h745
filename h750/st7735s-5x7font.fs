@@ -70,19 +70,19 @@ ST7735_defYSTART variable ST7735_YSTART
 ST7735_WIDTH @ ST7735_HEIGHT @ * constant ST7735_SCREEN_SIZE
 
 \ Emulate c, which is not available in hardware on some chips.
-0 variable c,collection
-: ec, ( c -- )
-    c,collection @ ?dup
-    if $FF and swap 8 lshift or h,
-        0 c,collection !
-    else
-        $100 or c,collection !
-    then
-;
-: ecalign ( -- ) c,collection @ if 0 ec, then ;
+\ 0 variable c,collection
+\ : ec, ( c -- )
+\     c,collection @ ?dup
+\     if $FF and swap 8 lshift or h,
+\         0 c,collection !
+\     else
+\         $100 or c,collection !
+\     then
+\ ;
+\ : ecalign ( -- ) c,collection @ if 0 ec, then ;
 
 \ 5X8FONT
-#require font5x8.fs
+\ #require font5x8.fs
 
 \ columns: 1 = # of params, 2 = command, 3 .. = params
 create ST7735_INIT_CMD

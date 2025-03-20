@@ -1,16 +1,18 @@
 \ Emulate c, which is not available in hardware on some chips.
-0 variable c,collection
-: ec, ( c -- )
-    c,collection @ ?dup
-    if $FF and swap 8 lshift or h,
-        0 c,collection !
-    else
-        $100 or c,collection !
-    then
-;
-: ecalign ( -- ) c,collection @ if 0 ec, then ;
+\ 0 variable c,collection
+\ : ec, ( c -- )
+\     c,collection @ ?dup
+\     if $FF and swap 8 lshift or h,
+\         0 c,collection !
+\     else
+\         $100 or c,collection !
+\     then
+\ ;
+\ : ecalign ( -- ) c,collection @ if 0 ec, then ;
 
 create FONT20
+    14 ec, 20 ec,
+
     \ @0 ' ' (14 pixels wide)
     $00 ec, $00 ec,
     $00 ec, $00 ec,
