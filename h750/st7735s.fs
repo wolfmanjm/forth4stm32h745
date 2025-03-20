@@ -69,6 +69,7 @@ ST7735_defXSTART variable ST7735_XSTART
 ST7735_defYSTART variable ST7735_YSTART
 ST7735_WIDTH @ ST7735_HEIGHT @ * constant ST7735_SCREEN_SIZE
 
+\ for h745 which does not have c, this needs to be changed
 : ec, c, ;
 : ecalign ;
 
@@ -307,20 +308,21 @@ PORTB 12 pin ST7735_CS
     fg-color swap st7735-write-data16n
 ;
 
-\ max-font-width * max-font-height * 2
+\ size of the buffer for the selected font
 : char-cell-buf-size font-width font-height * 2* ;
 
 \ NOTE this is currently the maximum size for Font24
+\ max-font-width * max-font-height * 2
 17 24 * 2* constant MAX_CHAR_CELL_BUF_SIZE
 MAX_CHAR_CELL_BUF_SIZE buffer: char_cell_buf
 \ convert the font into a cell of rgb of the fg_color
 \ convert the row of pixels (x) into rgb starting at caddr
-\ the bits are left aligned within the word but the msb is never set
+\ the bits are left aligned within the word
 : charrow>rgb ( data32 row -- )
     swap
-    font-width 0 do                                     \ process width bits within that word
-        dup i 1+ lshift $80000000 and                   \ skip msb
-        if fg-color else bg-color then h<>              \ -- row data rgb
+    font-width 0 do                                \ process width bits within that word
+        dup i lshift $80000000 and
+        if fg-color else bg-color then h<>         \ -- row data rgb
         2 pick font-width * 2* char_cell_buf + i 2* + h!
     loop
     2drop
@@ -428,11 +430,11 @@ MAX_CHAR_CELL_BUF_SIZE buffer: char_cell_buf
     loop
 ;
 
-: hdump
-    font-height 0 do
-        cr
-        font-width 0 do
-            char_cell_buf i 2* + j font-width 2* * + h@ hex.
-        loop
-    loop
-;
+\ : hdump
+\     font-height 0 do
+\         cr
+\         font-width 0 do
+\             char_cell_buf i 2* + j font-width 2* * + h@ hex.
+\         loop
+\     loop
+\ ;
