@@ -312,13 +312,15 @@ $58026000 constant ADC3 ( Analog to Digital Converter )
 	bis!
 ;
 
-\ Enable IRQn 0..80
+\ Enable IRQn
 : NVIC_EnableIRQ ( n -- )
-	32 /mod NVIC + bis! ;
+    32 /mod 4 * NVIC + swap 1 swap lshift swap bis!
+;
 
-\ Disable IRQn 0..80
+\ Disable IRQn
 : NVIC_DisableIRQ ( n -- )
-	32 /mod $80 + NVIC + bis! ;
+    32 /mod 4 * NVIC + $80 + swap 1 swap lshift swap bis!
+;
 
 \ Set priority for IRQn 0..80, priority 0..255	
 : NVIC_SetPriority ( prio n -- )
