@@ -1,4 +1,4 @@
-compiletoflash
+\ compiletoflash
 
 #include ../f401cc/words4.fs
 \ #include ../f401cc/dictionary-tools.txt
@@ -26,7 +26,8 @@ compiletoflash
 
 : init
 	init-cycles
+    swd-console
 ;
 
-compiletoram
+\ compiletoram
 \ reset

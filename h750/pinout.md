@@ -44,10 +44,10 @@
 
 SPI1 flash
 ----------
-* PB4 MISO
-* PD7 MOSI
 * PB3 CLK
+* PB4 MISO
 * PD6 CS
+* PD7 MOSI
 
 SPI2 LCD
 ----------
@@ -55,6 +55,14 @@ SPI2 LCD
 * PB13 CLK
 * PB14 MISO
 * PB15 MOSI
+
+SPI4 Misc
+----------
+* PE11 CS
+* PE12 CLK
+* PE13 MISO
+* PE14 MOSI
+
 
 SDMMC1 GPIO Configuration
 -------------------------

@@ -62,6 +62,10 @@ PORTC 13 pin switch1
 : red-led led3 ;
 
 : bsp-init
+    PORTB enable-port
+    PORTC enable-port
+    PORTE enable-port
+
 	led1 output
 	led2 output
 	led3 output
